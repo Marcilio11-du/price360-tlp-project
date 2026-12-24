@@ -162,6 +162,21 @@ describe('top 3 e listagem agrupada', { skip: !temBD && 'TEST_DB_PORT não defin
     }
   });
 
+  test('grouped: ordenação numa lista fechada, igual com e sem paginação', async () => {
+    const nomes = async (c) => (await agrupar(`?categoria=${cat}${c}`)).data.map((p) => p.nome[0]).join('');
+    // 1: 100000-110000, 4 lojas; 2: 80-90, 2 lojas; 3: esgotado (último preço 75); 4: 40, 1 loja
+    const esperado = { nome: '1234', 'preco-asc': '4213', 'preco-desc': '1243', lojas: '1243', poupanca: '1243' };
+    for (const [ordem, resultado] of Object.entries(esperado)) {
+      assert.equal(await nomes(`&ordem=${ordem}`), resultado, `${ordem} sem paginação`);
+      const paginas = await Promise.all([0, 2].map((o) => nomes(`&ordem=${ordem}&limit=2&offset=${o}`)));
+      assert.equal(paginas.join(''), resultado, `${ordem} paginado`);
+    }
+    assert.deepEqual(Object.keys(esperado), [...require('../../src/models/priceComparisonModel').ORDENS_VALIDAS]);
+    for (const mau of ['ordem=', 'ordem=id', 'ordem=constructor', 'ordem=nome;DROP', 'ordem=nome&ordem=lojas']) {
+      assert.equal((await pedir('GET', `/store-products/grouped?${mau}`)).status, 400, mau);
+    }
+  });
+
   test('o optimizador de listas ignora ofertas esgotadas', async () => {
     const r = await require('../../src/models/shoppingListOptimizerModel').optimize(lista);
     assert.deepEqual(r.itens.map((i) => [i.produto_nome, i.preco_mais_barato, i.loja_mais_barata]).sort(),

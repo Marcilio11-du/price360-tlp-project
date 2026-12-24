@@ -115,6 +115,30 @@ const COM_OFERTA = `EXISTS (
     SELECT 1 FROM ${STORE_PRODUCT_TABLE} pl INNER JOIN ${STORE_TABLE} l ON l.id = pl.id_loja
     WHERE pl.id_produto = p.id AND pl.deleted_at IS NULL AND l.deleted_at IS NULL)`;
 
+/** Preço mínimo só de quem tem stock: um preço antigo não compete com os actuais. */
+const PRECO_EM_STOCK = "IF(r.total_lojas > 0, r.preco_min, NULL)";
+/** Os esgotados ficam sempre no fim, excepto na ordem alfabética. */
+const ESGOTADO = "COALESCE(r.total_lojas, 0) = 0";
+
+/**
+ * Ordenações da listagem agrupada. Lista fechada: o texto entra directamente no
+ * SQL, por isso só pode vir daqui. `r` é o resumo de cada produto.
+ */
+const ORDENS = Object.freeze({
+  nome: [],
+  "preco-asc": [ESGOTADO, `${PRECO_EM_STOCK} ASC`],
+  "preco-desc": [ESGOTADO, `${PRECO_EM_STOCK} DESC`],
+  lojas: [ESGOTADO, "r.total_lojas DESC"],
+  poupanca: [ESGOTADO, `r.preco_max - ${PRECO_EM_STOCK} DESC`],
+});
+const ORDENS_VALIDAS = Object.freeze(Object.keys(ORDENS));
+
+/** ORDER BY completo; nome e id desempatam para a paginação ser estável. */
+const ordenarPor = (ordem = "nome") => {
+  if (!ORDENS_VALIDAS.includes(ordem)) throw new RangeError(`ordem desconhecida: ${ordem}`);
+  return [...ORDENS[ordem], "p.nome ASC", "p.id ASC"].join(", ");
+};
+
 /** Total de produtos da listagem agrupada, para a paginação. */
 const countGroupedSummary = async (filters = {}) => {
   const { where, params } = filtrosAgrupados(filters);
@@ -125,24 +149,34 @@ const countGroupedSummary = async (filters = {}) => {
 };
 
 /**
- * Resumo por produto para os cartões, por ordem alfabética.
+ * Resumo por produto para os cartões, por ordem alfabética se nada for pedido.
  * Preços, `total_lojas` e `top_lojas` só contam ofertas em stock. Se não houver
  * nenhuma: `disponivel: false`, `total_lojas: 0`, `top_lojas: []` e os preços
  * trazem o último conhecido, repetido em `ultimo_preco_conhecido`.
  *
- * @param {{ q?: string, categoriaId?: string|number, limit?: number, offset?: number }} [filters]
+ * @param {{ q?: string, categoriaId?: string|number, ordem?: string, limit?: number, offset?: number }} [filters]
+ *   `ordem` é uma de ORDENS_VALIDAS; qualquer outro valor lança RangeError.
  *   Sem `limit` devolve todos. `limit` e `offset` têm de ser inteiros já validados.
  */
 const listGroupedSummary = async (filters = {}) => {
   let { where, params } = filtrosAgrupados(filters);
+  const orderBy = ordenarPor(filters.ordem);
   if (Number.isInteger(filters.limit)) {
     // Escolhe primeiro os produtos da página: só se agregam as ofertas deles.
     // LIMIT não aceita parâmetros de forma fiável em prepared statements.
     const limite = Math.max(0, filters.limit), inicio = Math.max(0, Math.trunc(filters.offset) || 0);
+    // A ordem alfabética não precisa de preços: evita agregar todas as ofertas.
+    const resumo = ORDENS[filters.ordem ?? "nome"].length === 0 ? "" : `
+      LEFT JOIN (
+        SELECT pl.id_produto, COUNT(*) AS total_lojas, MIN(pl.preco) AS preco_min, MAX(pl.preco) AS preco_max
+        FROM ${STORE_PRODUCT_TABLE} pl INNER JOIN ${STORE_TABLE} l ON l.id = pl.id_loja
+        WHERE pl.deleted_at IS NULL AND l.deleted_at IS NULL AND pl.quantidade > 0 AND pl.preco > 0
+        GROUP BY pl.id_produto
+      ) r ON r.id_produto = p.id`;
     const [pagina] = await db.execute(`
-      SELECT p.id FROM ${PRODUCT_TABLE} p INNER JOIN ${CATEGORY_TABLE} c ON c.id = p.id_categoria
+      SELECT p.id FROM ${PRODUCT_TABLE} p INNER JOIN ${CATEGORY_TABLE} c ON c.id = p.id_categoria${resumo}
       WHERE ${where} AND ${COM_OFERTA}
-      ORDER BY p.nome ASC, p.id ASC LIMIT ${limite} OFFSET ${inicio}`, params);
+      ORDER BY ${orderBy} LIMIT ${limite} OFFSET ${inicio}`, params);
     if (!pagina.length) return [];
     params = pagina.map(({ id }) => id);
     where = `p.id IN (${params.map(() => "?").join(", ")})`;
@@ -181,7 +215,7 @@ const listGroupedSummary = async (filters = {}) => {
     FROM resumo r
     INNER JOIN ${PRODUCT_TABLE} p ON p.id = r.id_produto
     INNER JOIN ${CATEGORY_TABLE} c ON c.id = p.id_categoria
-    ORDER BY p.nome ASC, p.id ASC`, params);
+    ORDER BY ${orderBy}`, params);
 
   return rows.map((row) => {
     const total_lojas = Number(row.total_lojas);
@@ -242,4 +276,4 @@ const getPriceHistory = async (idProduto, dias = 90) => {
   return rows.map(row => ({ ...row, preco_min: Number(row.preco_min) }));
 };
 
-module.exports = { getComparison, listGroupedSummary, countGroupedSummary, getPriceHistory, findByStore };
+module.exports = { getComparison, listGroupedSummary, countGroupedSummary, getPriceHistory, findByStore, ORDENS_VALIDAS };
