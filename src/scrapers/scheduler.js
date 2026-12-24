@@ -8,11 +8,30 @@ const cron = require('node-cron');
 const ScraperPipeline = require('./pipeline/ScraperPipeline');
 const logger = require('./pipeline/Logger');
 const PriceAlertChecker = require('./pipeline/PriceAlertChecker');
+const DatabaseUpsert = require('./pipeline/DatabaseUpsert');
+const ExecucaoScraping = require('./pipeline/ExecucaoScraping');
+const ImportadorOfertas = require('./pipeline/ImportadorOfertas');
+const { getAllStoreCodes } = require('./base/ScraperConfig');
+const { codigosDesconhecidos } = require('./base/MotorConfig');
 const db = require('../config/db');
 
 // Se a BD tiver menos produtos que isto no arranque, dispara uma
 // execução inicial para popular (experiência de primeiro `npm run dev`).
 const MIN_PRODUCTS_ON_BOOT = Number(process.env.SCRAPER_MIN_PRODUCTS_ON_BOOT || 60);
+
+/**
+ * Termos das lojas recolhidas por pesquisa. O motor Go tem a mesma lista em
+ * motor/internal/buitanda/termos.json; um teste garante que não divergem.
+ */
+const TERMOS_PESQUISA = [
+  // A NCR escreve "Galaxy" sem "Samsung" e "Portátil" em vez de "Laptop".
+  'Laptop', 'Portátil', 'iPhone', 'Samsung Galaxy', 'Galaxy', 'Smart TV', 'iPad', 'Monitor',
+  'Teclado', 'Mouse', 'Headset', 'Tablet', 'Smartwatch',
+  'Arroz', 'Leite', 'Óleo', 'Coca-Cola', 'Água Mineral'
+];
+
+/** Dias que as recolhas em bruto ficam guardadas. */
+const DIAS_OFERTAS_BRUTAS = 14;
 
 class ScraperScheduler {
   constructor() {
@@ -32,6 +51,10 @@ class ScraperScheduler {
    */
   start() {
     logger.info('A iniciar ScraperScheduler');
+    const desconhecidos = codigosDesconhecidos(getAllStoreCodes());
+    if (desconhecidos.length > 0) {
+      logger.warn('MOTOR_GO_LOJAS ou MOTOR_GO_SOMBRA tem lojas que não existem', { codigos: desconhecidos });
+    }
 
     try {
     // Tarefa 1: Pipeline principal - Diariamente às 03:00 AM
@@ -79,16 +102,14 @@ class ScraperScheduler {
     try {
       logger.info('[RUN] A iniciar execucao do pipeline...');
 
-      const stats = await this.pipeline.execute([
-        // A NCR escreve "Galaxy" sem "Samsung" e "Portátil" em vez de "Laptop".
-        'Laptop', 'Portátil', 'iPhone', 'Samsung Galaxy', 'Galaxy', 'Smart TV', 'iPad', 'Monitor',
-        'Teclado', 'Mouse', 'Headset', 'Tablet', 'Smartwatch',
-        'Arroz', 'Leite', 'Óleo', 'Coca-Cola', 'Água Mineral'
-      ]);
+      const stats = await this.pipeline.execute(TERMOS_PESQUISA);
 
       this.lastExecutionStats = stats;
 
+      // Também depois das lojas do motor Go: execute() só acaba com elas importadas.
       await PriceAlertChecker.checkAndNotify();
+      await ExecucaoScraping.limparAntigas(DIAS_OFERTAS_BRUTAS)
+        .catch((erro) => logger.warn('Limpeza das recolhas em bruto falhou', { erro: erro.message }));
 
       logger.logPipelineComplete(stats);
 
@@ -175,6 +196,21 @@ Horário: ${stats.endTime?.toLocaleString('pt-PT')}
     logger.info('[OK] Todas as tarefas foram paradas');
   }
 
+  /** Importa o que o motor Go terminou enquanto a API esteve parada. */
+  async retomarImportacoes() {
+    if (this.isRunning) return;
+    this.isRunning = true;
+    try {
+      DatabaseUpsert.clearCache();
+      const importadas = await ImportadorOfertas.importarPendentes();
+      if (importadas.length > 0) await PriceAlertChecker.checkAndNotify();
+    } catch (error) {
+      logger.warn('Não foi possível retomar as importações do motor Go', { erro: error.message });
+    } finally {
+      this.isRunning = false;
+    }
+  }
+
   /**
    * Verifica se o catálogo VENDÁVEL (ofertas Produto_Loja) está vazio e,
    * se estiver, dispara o pipeline em segundo plano. Contar apenas Produto
@@ -183,6 +219,7 @@ Horário: ${stats.endTime?.toLocaleString('pt-PT')}
    */
   bootstrapIfEmpty() {
     setImmediate(async () => {
+      await this.retomarImportacoes();
       try {
         const [rows] = await db.query(
           'SELECT COUNT(*) AS total FROM Produto_Loja WHERE deleted_at IS NULL'
@@ -256,6 +293,7 @@ function getScheduler() {
 }
 
 module.exports = {
+  TERMOS_PESQUISA,
   ScraperScheduler,
   initScheduler,
   getScheduler
