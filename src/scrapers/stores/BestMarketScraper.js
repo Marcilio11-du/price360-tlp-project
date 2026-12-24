@@ -22,6 +22,7 @@ class BestMarketScraper extends WooCommerceRestScraper {
     super('BestMarket', 'bestmarket', 'https://bestmarket.co.ao');
     this.modo = 'catalogo';
     this.seccoes = SECCOES;
+    this.timeout = 90000; // cada página tem ~700 KB e o servidor é lento
   }
 
   /**

@@ -46,6 +46,7 @@
  *     inteiro é que uma oferta que desapareceu da loja passa a esgotada.
  */
 
+const https = require('https');
 const axios = require('axios');
 const { FalhaLojaError, LojaBloqueadaError } = require('./erros');
 const { limparTexto } = require('../../utils/texto');
@@ -57,6 +58,12 @@ const { normalizarMoeda } = require('../../utils/moeda');
  * normais, servidas por inteiro (é o caso da iTec).
  */
 const RE_CHALLENGE = /<title>\s*(?:just a moment|um momento|attention required)|cf-browser-verification|challenge-platform\/(?!scripts\/jsd)|_cf_chl_/i;
+
+/**
+ * Por defeito o Node desiste de cada endereço IP ao fim de 250 ms. Com lojas
+ * alojadas longe isso falha ligações que só demoram um pouco mais.
+ */
+const AGENTE_HTTPS = new https.Agent({ keepAlive: true, autoSelectFamilyAttemptTimeout: 5000 });
 
 class BaseScraper {
   /**
@@ -145,6 +152,7 @@ class BaseScraper {
         const response = await axios.get(url, {
           headers: this.headers,
           timeout: this.timeout,
+          httpsAgent: AGENTE_HTTPS,
           ...options
         });
         if (this.eChallenge(response)) {
@@ -160,7 +168,7 @@ class BaseScraper {
 
         lastError = error;
         console.warn(
-          `[${this.storeName}] Tentativa ${attempt}/${this.maxRetries} falhou: ${error.message}`
+          `[${this.storeName}] Tentativa ${attempt}/${this.maxRetries} falhou: ${error.message || error.code}`
         );
 
         // Um 4xx não muda por insistir; o 429 pede apenas mais tempo.
@@ -177,7 +185,7 @@ class BaseScraper {
 
     throw new FalhaLojaError(
       this.storeName,
-      `Falha após ${tentativas} tentativa(s): ${lastError.message}`,
+      `Falha após ${tentativas} tentativa(s): ${lastError.message || lastError.code}`,
       { status: lastError.response?.status ?? null, causa: lastError }
     );
   }
