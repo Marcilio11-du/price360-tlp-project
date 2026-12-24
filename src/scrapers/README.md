@@ -8,12 +8,15 @@ Pipeline automatizado para coleta e atualização de preços de lojas de e-comme
 src/scrapers/
 ├── base/
 │   ├── BaseScraper.js       # Classe abstrata e contrato das ofertas
+│   ├── WooCommerceRestScraper.js # Base para lojas WooCommerce (Store API)
 │   ├── erros.js             # LojaBloqueadaError e FalhaLojaError
 │   └── ScraperConfig.js     # Configuração centralizada de lojas
 ├── stores/
 │   ├── NcrScraper.js        # Implementação NCR Angola
 │   ├── BuitandaScraper.js   # Implementação Buitanda
-│   └── ItecScraper.js       # iTec (inactivo, a reescrever)
+│   ├── BestMarketScraper.js # BestMarket (WooCommerce Store API, por catálogo)
+│   ├── ItecScraper.js       # iTec (CS-Cart, páginas de categoria)
+│   └── IshopScraper.js      # iShop Angola (PrestaShop, listagem + página de produto)
 ├── pipeline/
 │   ├── ScraperPipeline.js   # Orquestra execução de scrapers
 │   ├── DatabaseUpsert.js    # Lógica de insert/update em BD
@@ -31,7 +34,15 @@ src/scrapers/
 
 ### 2. **Pipeline Automatizado**
 - Executa múltiplos scrapers em paralelo (limite configurável)
-- Busca produtos em vários termos simultaneamente
+- Cada loja grava assim que acaba, sem esperar pelas mais lentas
+- Dois modos de recolha, conforme a loja:
+  - **pesquisa** (NCR, Buitanda): um pedido por termo, via `searchProduct(termo)`
+  - **catálogo** (BestMarket, iTec, iShop): percorre as `seccoes` do scraper, via
+    `recolherSeccao(seccao)`. Usa-se quando a pesquisa não existe ou o
+    `robots.txt` a proíbe. O tecto de pedidos é `maxPaginas` em `ScraperConfig.js`
+- Se o catálogo foi lido por inteiro, o que a loja deixou de listar passa a
+  esgotado (quantidade 0). Se faltarem mais de 40 % das ofertas, nada muda:
+  é mais provável ser um erro de leitura
 - Faz upsert automático em `Produto_Loja`
 
 ### 3. **Agendamento Automático**
@@ -54,6 +65,10 @@ ENABLE_SCRAPERS=false   # Desativa o scheduler (desenvolvimento)
 ```
 
 ### Adicionar Nova Loja
+
+Antes de tudo: ler o `robots.txt`, confirmar que a loja responde sem 401, 403
+nem challenge, e comparar alguns preços com a página da loja. Uma loja que não
+passe nisto não entra na configuração.
 
 1. **Criar Scraper** (`src/scrapers/stores/NovaLojasScraper.js`):
 ```javascript
@@ -238,13 +253,12 @@ Cada linha é um JSON estruturado:
 ## 🔐 Segurança
 
 - User-Agent customizado para evitar bloqueios
-- Timeout de 35 segundos por requisição
-- Rate limiting com delays entre buscas (1 s)
-- Limite de 1000 produtos por scraper por execução
+- Timeout de 35 segundos por requisição (90 na BestMarket, que é lenta)
+- Pelo menos 1 segundo entre pedidos à mesma loja, incluindo repetições
+- Limite de 1000 produtos por termo e de `maxPaginas` pedidos por catálogo
 
 ## 📈 Próximas Melhorias
 
-- [ ] Reescrever iTec e adicionar novas lojas
 - [ ] Novas lojas reais (validar acesso à API antes de adicionar)
 - [ ] Scraping de avaliações e disponibilidade
 - [ ] Webhook para notificações de mudanças de preço
@@ -256,8 +270,13 @@ Cada linha é um JSON estruturado:
 - ✅ Arquitetura base implementada
 - ✅ NCR Angola funcional (VTEX API)
 - ✅ Pipeline e scheduler funcionais
-- ✅ Buitanda
-- ⏳ iTec em progresso
+- ✅ Buitanda (API própria)
+- ✅ BestMarket (~1300 ofertas, 2 a 5 min)
+- ✅ iTec (~1100 ofertas, 1 a 2 min). Só lista artigos em stock
+- ✅ iShop Angola (~260 ofertas, 9 min: a listagem não diz o stock e é preciso
+  abrir cada produto). Os acessórios ficam de fora
+- ⛔ MultiTek, ELETROPANGA (Cloudflare, 403) e SISTEC (API assinada, 401): não
+  permitem a recolha
 - ⏳ Dashboard de monitoramento pendente
 
 ---

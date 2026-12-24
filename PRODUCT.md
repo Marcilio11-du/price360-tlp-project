@@ -32,9 +32,9 @@ Decisão aberta: encontrar/fortalecer o diferencial único.
 
 - Dados obtidos por **scraping automático** das lojas (pipeline agendado,
   incl. execução diária às 03:00 e bootstrap quando o catálogo está vazio).
-- Lojas activas no pipeline: NCR Angola e Buitanda. A MultiTek foi retirada
-  (bloqueia o acesso com Cloudflare) e a iTec está inactiva até o seu scraper
-  ser reescrito.
+- Lojas activas no pipeline: NCR Angola, Buitanda, BestMarket, iTec e iShop
+  Angola. Só entram lojas que respondem e permitem a recolha: a MultiTek, a
+  ELETROPANGA e a SISTEC bloqueiam o acesso e ficam de fora.
 - Preços em Kwanza (AOA, formato pt-AO). Copy em português.
 - Projeto desenvolvido por estudantes (curso técnico); ambiente de execução
   actual é local (`npm run dev`).
