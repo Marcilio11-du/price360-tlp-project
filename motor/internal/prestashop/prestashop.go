@@ -356,9 +356,12 @@ func converter(d dados, atributos []atributo, endereco, mpn string, soApple bool
 	if d.Encomendavel.Inteiro() == 0 {
 		quantidade = 0
 	}
+	// Sem preço não se vende, mesmo que a loja indique stock: é preciso continuar
+	// a procurar a mesma capacidade noutra cor.
+	emStock := quantidade > 0 && preco != nil
 	o := loja.Oferta{
 		IDExterno: string(d.ID), Nome: nome, Marca: d.Marca, Referencia: mpn, Cor: cor, Categoria: d.Categoria,
-		Preco: preco, EmStock: quantidade > 0, Quantidade: &quantidade, URL: endereco, Origem: "PrestaShop",
+		Preco: preco, EmStock: emStock, Quantidade: &quantidade, URL: endereco, Origem: "PrestaShop",
 		Imagem: d.Capa.Grande.URL,
 	}
 	if d.IDCombinacao != "" {

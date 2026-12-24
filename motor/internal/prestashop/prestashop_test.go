@@ -66,6 +66,17 @@ func TestAbreOutrasCombinacoes(t *testing.T) {
 	}
 }
 
+func TestStockSemPrecoNaoResolveACapacidade(t *testing.T) {
+	// Caso real: iPhone 13 mini 128GB, com 2 unidades e preço 0.
+	listagem := strings.Replace(apoio.Ler(t, "ishop-listagem.json"), `"pages_count": 2`, `"pages_count": 1`, 1)
+	semPreco := strings.NewReplacer("&quot;price_amount&quot;:1174000", "&quot;price_amount&quot;:0", "&quot;quantity&quot;:0", "&quot;quantity&quot;:2").
+		Replace(apoio.Ler(t, "ishop-esgotado.html"))
+	s := servir(t, listagem, func(string) string { return semPreco })
+	if _, _, err := apoio.Recolher(t, nova(s)); err != nil || len(s.Pedidos()) != 6 {
+		t.Errorf("%d pedidos, %v", len(s.Pedidos()), err)
+	}
+}
+
 func TestProdutosIlegiveis(t *testing.T) {
 	bom := apoio.Ler(t, "ishop-em-stock.html")
 	s := servir(t, listar(2), func(caminho string) string {
