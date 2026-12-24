@@ -10,7 +10,7 @@ import { router } from "../router.js";
 import { api } from "../api.js";
 import { openSearchModal } from "./SearchModal.js";
 import { bell, chevronDown, search, trendDown } from "./icons.js";
-import { escapeHtml, formatPrice } from "../utils.js";
+import { escapeHtml, formatPrice, safeImagePath } from "../utils.js";
 
 export class Navbar {
   /**
@@ -29,8 +29,9 @@ export class Navbar {
     const isAuth = auth.isAuthenticated();
     const nome = escapeHtml(user?.p_nome || "Conta");
     const iniciais = escapeHtml(`${user?.p_nome?.[0] || ""}${user?.u_nome?.[0] || ""}`.toUpperCase() || "X");
-    const avatar = user?.avatar_path
-      ? `<img src="${escapeHtml(user.avatar_path)}" alt="">`
+    const imagem = safeImagePath(user?.avatar_path);
+    const avatar = imagem
+      ? `<img src="${escapeHtml(imagem)}" alt="">`
       : iniciais;
 
     // As mesmas ligações no menu da conta (desktop) e no menu do telemóvel

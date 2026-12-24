@@ -6,6 +6,7 @@
  */
 
 import { getApiBase } from "../api.js";
+import { escapeHtml } from "../utils.js";
 
 const GOOGLE_LOGO = `
 <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
@@ -28,7 +29,7 @@ export function renderSocialAuthButtons(container) {
   const slot = container.querySelector(".social-auth-slot");
   if (!slot) return;
 
-  const base = getApiBase();
+  const base = escapeHtml(getApiBase());
   slot.innerHTML = `
     <div class="social-auth">
       <span class="social-auth__divider"><span>ou continua com</span></span>

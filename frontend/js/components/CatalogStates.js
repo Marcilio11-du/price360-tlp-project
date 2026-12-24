@@ -5,7 +5,7 @@
  */
 
 import { api } from '../api.js';
-import { CATALOG_BOOTSTRAP_NOTICE_HTML } from '../utils.js';
+import { CATALOG_BOOTSTRAP_NOTICE_HTML, escapeHtml } from '../utils.js';
 
 /** true se as lojas ainda estão a ser lidas pela primeira vez. */
 export const catalogoPorPreencher = async () => {
@@ -19,8 +19,8 @@ export const catalogoPorPreencher = async () => {
 /** Mensagem centrada; `accao` é HTML já seguro. */
 export const estadoHtml = (titulo, texto, accao = '') => `
   <div class="empty-state">
-    <h2 class="empty-state__title">${titulo}</h2>
-    <p class="empty-state__message">${texto}</p>
+    <h2 class="empty-state__title">${escapeHtml(titulo)}</h2>
+    <p class="empty-state__message">${escapeHtml(texto)}</p>
     ${accao}
   </div>`;
 

@@ -5,6 +5,7 @@ import { toast } from "../components/Toast.js";
 import { modal } from "../components/Modal.js";
 import { Loader } from "../components/Loader.js";
 import { observeNewElements } from "../animations.js";
+import { escapeHtml } from "../utils.js";
 
 // ─── Estado pendente de produto (persistido via sessionStorage) ───────────────
 const PENDING_KEY = "price360_pending_product";
@@ -169,7 +170,7 @@ export default class ShoppingListPage {
         <div class="list-tab ${list.id === this.activeListId ? "list-tab--active" : ""}"
              data-id="${list.id}">
           <span class="list-tab__dot"></span>
-          ${list.nome}
+          ${escapeHtml(list.nome)}
         </div>
       `,
         )
@@ -225,8 +226,8 @@ export default class ShoppingListPage {
         <div class="list-card">
           <div class="list-card__header">
             <div class="list-card__header-left">
-              <div class="list-card__avatar">${(list?.nome || "L")[0].toUpperCase()}</div>
-              <h3>${list?.nome || "Lista"}</h3>
+              <div class="list-card__avatar">${escapeHtml((list?.nome || "L")[0].toUpperCase())}</div>
+              <h3>${escapeHtml(list?.nome || "Lista")}</h3>
             </div>
             <div class="list-card__header-actions">
               <button class="btn btn--outline btn--sm" id="edit-list-btn">
@@ -265,9 +266,9 @@ export default class ShoppingListPage {
       <div class="list-card animate-scroll">
         <div class="list-card__header">
           <div class="list-card__header-left">
-            <div class="list-card__avatar">${(list?.nome || "L")[0].toUpperCase()}</div>
+            <div class="list-card__avatar">${escapeHtml((list?.nome || "L")[0].toUpperCase())}</div>
             <div>
-              <h3>${list?.nome || "Lista"}</h3>
+              <h3>${escapeHtml(list?.nome || "Lista")}</h3>
               <span class="list-card__meta">${items.length} produto${items.length !== 1 ? "s" : ""}</span>
             </div>
           </div>
@@ -308,7 +309,7 @@ export default class ShoppingListPage {
     if (!panel) return;
     try {
       const data = (await api.get(`/shopping-lists/${listId}/optimizar`)).data;
-      panel.innerHTML = `<div class="list-card__header"><div><h3>Poupança Inteligente</h3><span class="list-card__meta">Total optimizado: <strong>${this._formatPrice(data.total_otimizado)}</strong></span></div></div>${data.total_por_loja_unica.length ? `<p style="padding:0 1.5rem">Tudo numa loja: <strong>${this._formatPrice(data.total_por_loja_unica[0].total)}</strong> · poupa <strong style="color:var(--color-savings)">${this._formatPrice(data.poupanca_estimativa)}</strong> ao dividir as compras.</p>` : '<p style="padding:0 1.5rem">Nenhuma loja tem todos os itens disponíveis; a melhor opção é dividir as compras.</p>'}<div class="list-card__items">${data.itens.map(item => `<div class="list-item"><span>${item.produto_nome}</span><span>${item.loja_mais_barata} · ${this._formatPrice(item.preco_mais_barato)}</span></div>`).join('')}</div>`;
+      panel.innerHTML = `<div class="list-card__header"><div><h3>Poupança Inteligente</h3><span class="list-card__meta">Total optimizado: <strong>${this._formatPrice(data.total_otimizado)}</strong></span></div></div>${data.total_por_loja_unica.length ? `<p style="padding:0 1.5rem">Tudo numa loja: <strong>${this._formatPrice(data.total_por_loja_unica[0].total)}</strong> · poupa <strong style="color:var(--color-savings)">${this._formatPrice(data.poupanca_estimativa)}</strong> ao dividir as compras.</p>` : '<p style="padding:0 1.5rem">Nenhuma loja tem todos os itens disponíveis; a melhor opção é dividir as compras.</p>'}<div class="list-card__items">${data.itens.map(item => `<div class="list-item"><span>${escapeHtml(item.produto_nome)}</span><span>${escapeHtml(item.loja_mais_barata)} · ${this._formatPrice(item.preco_mais_barato)}</span></div>`).join('')}</div>`;
     } catch { panel.remove(); }
   }
 
@@ -324,8 +325,8 @@ export default class ShoppingListPage {
           </svg>
         </div>
         <div class="list-item__info">
-          <div class="list-item__name">${item.produto_nome}</div>
-          <div class="list-item__store">${item.lista_nome || ""}</div>
+          <div class="list-item__name">${escapeHtml(item.produto_nome)}</div>
+          <div class="list-item__store">${escapeHtml(item.lista_nome || "")}</div>
         </div>
         <div class="list-item__qty-control">
           <button class="qty-btn qty-btn--minus" data-item="${item.id}" aria-label="Diminuir quantidade" ${qty <= 1 ? "disabled" : ""}>
@@ -456,11 +457,11 @@ export default class ShoppingListPage {
       body: `
         <div class="form-group">
           <label>Nome da lista</label>
-          <input type="text" id="edit-list-name" value="${list.nome}" />
+          <input type="text" id="edit-list-name" value="${escapeHtml(list.nome)}" />
         </div>
         <div class="form-group">
           <label>Descrição (opcional)</label>
-          <textarea id="edit-list-desc">${list.descricao || ""}</textarea>
+          <textarea id="edit-list-desc">${escapeHtml(list.descricao || "")}</textarea>
         </div>
       `,
       confirmText: "Guardar alterações",
@@ -608,8 +609,8 @@ export const openAddToListModal = async (productId, productName = "Produto") => 
         <div class="list-picker">
           ${lists.map((l) => `
             <button class="list-picker__item" data-list-id="${l.id}">
-              <div class="list-picker__avatar">${l.nome[0].toUpperCase()}</div>
-              <span>${l.nome}</span>
+              <div class="list-picker__avatar">${escapeHtml(l.nome[0].toUpperCase())}</div>
+              <span>${escapeHtml(l.nome)}</span>
               <svg class="list-picker__arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
             </button>
           `).join("")}

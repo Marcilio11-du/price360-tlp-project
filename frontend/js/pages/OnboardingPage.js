@@ -11,6 +11,7 @@ import { api }    from '../api.js';
 import { auth }   from '../auth.js';
 import { router } from '../router.js';
 import { toast }  from '../components/Toast.js';
+import { escapeHtml } from '../utils.js';
 
 // Municipios de Angola para o select
 const MUNICIPIOS_ANGOLA = [
@@ -509,7 +510,7 @@ export default class OnboardingPage {
             <path class="ob-checkmark-path" fill="none" d="M14.1 27.2l7.1 7.2 16.7-16.8"/>
           </svg>
         </div>
-        <h2 class="ob-success__title">Bem-vindo, ${nome}!</h2>
+        <h2 class="ob-success__title">Bem-vindo, ${escapeHtml(nome)}!</h2>
         <p class="ob-success__sub">${verificationRequired ? 'A tua conta foi criada. Confirma o email para ativar a sessão.' : 'A tua conta foi criada. Estás a entrar…'}</p>
       </div>
     `;
