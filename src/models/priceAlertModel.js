@@ -1,4 +1,5 @@
 const db = require("../config/db");
+const { precoMinimoEmStock } = require("./precoEmStock");
 
 const createOrUpdate = async (idUtilizador, idProduto, precoAlvo) => {
   await db.execute(`INSERT INTO Alerta_Preco (id_utilizador, id_produto, preco_alvo, ativo, notificado_em)
@@ -26,8 +27,7 @@ const findNotifiedByUser = async idUtilizador => {
   const [rows] = await db.execute(`
     SELECT a.id, a.id_produto, a.preco_alvo, a.notificado_em, a.visto,
       p.nome AS produto_nome,
-      (SELECT MIN(pl.preco) FROM Produto_Loja pl
-        WHERE pl.id_produto = a.id_produto AND pl.deleted_at IS NULL) AS preco_min_actual
+      ${precoMinimoEmStock("a.id_produto")} AS preco_min_actual
     FROM Alerta_Preco a
     INNER JOIN Produto p ON p.id = a.id_produto AND p.deleted_at IS NULL
     WHERE a.id_utilizador = ? AND a.notificado_em IS NOT NULL AND a.deleted_at IS NULL

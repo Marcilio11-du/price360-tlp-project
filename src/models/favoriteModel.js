@@ -6,6 +6,7 @@
  */
 
 const db = require("../config/db");
+const { precoMinimoEmStock } = require("./precoEmStock");
 
 const TABLE = process.env.DB_FAVORITE_TABLE || "Favorito";
 
@@ -27,6 +28,12 @@ const addFavorite = async ({ id_utilizador, id_produto, preco_no_momento = null 
   `;
   const [result] = await db.execute(sql, [id_utilizador, id_produto, preco_no_momento]);
   return result.affectedRows > 0 ? "created" : "exists";
+};
+
+/** Preço mais baixo a que o produto se compra agora; null se estiver esgotado. */
+const currentMinPrice = async (idProduto) => {
+  const [[{ preco }]] = await db.execute(`SELECT ${precoMinimoEmStock("?")} AS preco`, [idProduto]);
+  return preco != null ? Number(preco) : null;
 };
 
 /**
@@ -98,8 +105,9 @@ const removeFavorite = async (idUtilizador, idProduto) => {
 };
 
 /**
- * Favoritos cujo preço mínimo actual ficou ABAIXO do preço guardado
- * no momento do favourito — geram notificações de "queda de preço".
+ * Favoritos que hoje se compram por MENOS do que o preço guardado no momento
+ * do favorito — geram notificações de "queda de preço". Um preço esgotado não
+ * é uma descida: ninguém o consegue pagar.
  *
  * @param {number} idUtilizador
  * @returns {Promise<Array>}
@@ -108,12 +116,10 @@ const findPriceDrops = async (idUtilizador) => {
   const sql = `
     SELECT f.id_produto, f.preco_no_momento, f.created_at AS favoritado_em,
       p.nome,
-      MIN(pl.preco) AS preco_min_actual
+      ${precoMinimoEmStock("f.id_produto")} AS preco_min_actual
     FROM ${TABLE} f
     INNER JOIN Produto p ON p.id = f.id_produto AND p.deleted_at IS NULL
-    INNER JOIN Produto_Loja pl ON pl.id_produto = f.id_produto AND pl.deleted_at IS NULL
     WHERE f.id_utilizador = ? AND f.preco_no_momento IS NOT NULL
-    GROUP BY f.id_produto, f.preco_no_momento, f.created_at, p.nome
     HAVING preco_min_actual < f.preco_no_momento
   `;
   const [rows] = await db.execute(sql, [idUtilizador]);
@@ -124,4 +130,4 @@ const findPriceDrops = async (idUtilizador) => {
   }));
 };
 
-module.exports = { addFavorite, findByUser, findFavoriteProductIds, removeFavorite, findPriceDrops };
+module.exports = { addFavorite, currentMinPrice, findByUser, findFavoriteProductIds, removeFavorite, findPriceDrops };

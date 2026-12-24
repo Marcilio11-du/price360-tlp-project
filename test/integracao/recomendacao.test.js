@@ -189,12 +189,64 @@ describe('top 3 e listagem agrupada', { skip: !temBD && 'TEST_DB_PORT não defin
     }
   });
 
-  test('o optimizador de listas ignora ofertas esgotadas', async () => {
-    const r = await require('../../src/models/shoppingListOptimizerModel').optimize(lista);
-    assert.deepEqual(r.itens.map((i) => [i.produto_nome, i.preco_mais_barato, i.loja_mais_barata]).sort(),
-      [['1 comum', 100000, 'Loja a'], ['2 esgotado barato', 80, 'Loja c']]);
+  test('o optimizador de listas ignora ofertas esgotadas e antigas', async () => {
+    const r = (await pedir('GET', `/shopping-lists/${lista}/optimizar`, { token })).corpo.data;
+    // O de 50 está esgotado e o de 80 tem 72 horas: há um confirmado a 90
+    assert.deepEqual(r.itens.map((i) => [i.produto_nome, i.preco_mais_barato, i.loja_mais_barata, i.desactualizada]).sort(),
+      [['1 comum', 100000, 'Loja a', false], ['2 esgotado barato', 90, 'Loja b', false]]);
     assert.deepEqual(r.itens_indisponiveis, [{ id_produto: produto['3 esgotado'], produto_nome: '3 esgotado' }]);
-    assert.deepEqual([r.total_otimizado, r.total_por_loja_unica, r.poupanca_estimativa], [100080, [], null]);
+    // Os dois totais comparam os mesmos produtos: o esgotado fica fora de ambos
+    assert.deepEqual(r.total_por_loja_unica.map((l) => [l.loja_nome, l.total, l.itens.length]), [['Loja b', 101090, 2]]);
+    assert.deepEqual([r.total_otimizado, r.poupanca_estimativa], [100090, 1000]);
+  });
+
+  test('o optimizador usa e assinala preços antigos só quando não há outros', async () => {
+    const antigo = await inserir("INSERT INTO Produto (nome, marca, id_categoria) VALUES ('7 antigo', 'M', ?)", [cat]);
+    await vender(antigo, 'a', 10.1, { horas: 72 });
+    await vender(antigo, 'c', 20, { horas: 60 });
+    const [[{ dono }]] = await db.query('SELECT id_cliente AS dono FROM Lista_compras WHERE id = ?', [lista]);
+    const outra = await inserir("INSERT INTO Lista_compras (nome, id_cliente) VALUES ('antiga', ?)", [dono]);
+    const optimizar = async () => (await pedir('GET', `/shopping-lists/${outra}/optimizar`, { token })).corpo.data;
+
+    assert.deepEqual(await optimizar(), {
+      itens: [], itens_indisponiveis: [], total_otimizado: 0, total_por_loja_unica: [], poupanca_estimativa: null,
+    });
+    for (const id of [antigo, produto['4 uma loja']]) {
+      await inserir('INSERT INTO Lista_compras_Produto (id_lista, id_produto) VALUES (?, ?)', [outra, id]);
+    }
+    const r = await optimizar();
+    assert.deepEqual(r.itens.map((i) => [i.preco, i.desactualizada]).sort((x, y) => x[0] - y[0]), [[10.1, true], [40, false]]);
+    assert.deepEqual([r.total_otimizado, r.poupanca_estimativa, r.total_por_loja_unica.length], [50.1, 0, 1]);
+  });
+
+  test('notificações e descidas de preço não usam ofertas esgotadas', async () => {
+    const [[{ id }]] = await db.query("SELECT id FROM Utilizador WHERE email = 'u0@teste.ao'");
+    const favorito = (nome, preco) => db.query(
+      'INSERT INTO Favorito (id_utilizador, id_produto, preco_no_momento) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE preco_no_momento = VALUES(preco_no_momento)',
+      [id, produto[nome], preco]);
+    await favorito('1 comum', 120000);          // desceu para 100000; a 1 só numa loja removida
+    await favorito('2 esgotado barato', 70);    // só esgotado (50) está abaixo
+    await favorito('3 esgotado', 90);           // 70 e 75, esgotados
+    for (const nome of ['2 esgotado barato', '3 esgotado']) {
+      await db.query('INSERT INTO Alerta_Preco (id_utilizador, id_produto, preco_alvo, notificado_em) VALUES (?, ?, 95, NOW()) ON DUPLICATE KEY UPDATE notificado_em = NOW()', [id, produto[nome]]);
+    }
+    const r = (await pedir('GET', '/notifications', { token })).corpo.data;
+    assert.deepEqual(r.favoritos.map((f) => [f.nome, f.preco_min_actual]), [['1 comum', 100000]]);
+    assert.deepEqual(Object.fromEntries(r.alertas.map((a) => [a.produto_nome, a.preco_min_actual])),
+      { '2 esgotado barato': 80, '3 esgotado': null });
+    await db.query('DELETE FROM Alerta_Preco WHERE id_utilizador = ?', [id]);
+  });
+
+  test('favoritar guarda o preço em stock; repetir não duplica', async () => {
+    const [[{ id }]] = await db.query("SELECT id FROM Utilizador WHERE email = 'u0@teste.ao'");
+    await db.query('DELETE FROM Favorito WHERE id_utilizador = ?', [id]);
+    for (const [nome, esperado] of [['2 esgotado barato', 80], ['3 esgotado', null]]) {
+      const corpo = { id_produto: produto[nome] };
+      assert.equal((await pedir('POST', '/favorites', { token, corpo })).status, 201);
+      assert.ok((await pedir('POST', '/favorites', { token, corpo })).status < 300);
+      const [linhas] = await db.query('SELECT preco_no_momento AS p FROM Favorito WHERE id_utilizador = ? AND id_produto = ?', [id, produto[nome]]);
+      assert.deepEqual(linhas.map(({ p }) => (p == null ? null : Number(p))), [esperado]);
+    }
   });
 
   test('um alerta não é atingido por um preço esgotado', async () => {
