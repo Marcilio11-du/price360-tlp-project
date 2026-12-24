@@ -1,7 +1,9 @@
 # Motor de scraping: migração para Go
 
-Estado: **desenho proposto, nada implementado**. Corresponde à fase 6 do
-[plano de melhorias](PLANO_MELHORIAS.md).
+Estado: **implementado no ramo `feat/motor-go`, com o motor Node activo por defeito**.
+Falta a execução em sombra de 7 dias. O código ficou em `motor/`, e não em `scraper/`
+como se propõe abaixo; o uso está em `motor/README.md`, nesse ramo. Corresponde à
+fase 6 do [plano de melhorias](PLANO_MELHORIAS.md).
 
 ## Como funciona hoje
 

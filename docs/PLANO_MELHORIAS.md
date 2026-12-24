@@ -1,6 +1,7 @@
 # Plano de melhorias do Xé Preço
 
-Estado: **proposta, nada implementado**. Medições feitas em 24/12/2026.
+Estado: **fases 0 a 6 implementadas em ramos próprios, por rever**. Medições feitas em
+24/12/2026, antes da implementação.
 
 Objectivo: uma interface mais simples, mais lojas, e uma comparação que mostra as
 **3 melhores lojas** de cada produto com uma **recomendação explicada**.
