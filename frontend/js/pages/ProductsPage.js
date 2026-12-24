@@ -18,10 +18,10 @@ const POR_PAGINA = 24;
 /** Máximo que a API devolve num só pedido, em páginas inteiras. */
 const PAGINAS_POR_PEDIDO = 8;
 
-/** As mesmas ordens que a API aceita (ORDENS_VALIDAS). */
+/** As mesmas ordens que a API aceita (ORDENS_VALIDAS); a primeira é a inicial. */
 const ORDENS = [
-  ['nome', 'Nome (A–Z)'],
   ['lojas', 'Mais lojas'],
+  ['nome', 'Nome (A–Z)'],
   ['preco-asc', 'Preço mais baixo'],
   ['preco-desc', 'Preço mais alto'],
   ['poupanca', 'Maior poupança'],
@@ -39,7 +39,7 @@ export default class ProductsPage {
     const params = router.getQueryParams();
     this.q = (params.q || '').trim();
     this.categoria = inteiro(params.categoria);
-    this.ordem = ORDENS.some(([id]) => id === params.ordem) ? params.ordem : 'nome';
+    this.ordem = ORDENS.some(([id]) => id === params.ordem) ? params.ordem : ORDENS[0][0];
     this.pagina = inteiro(params.pagina) || 1;
     if (this.q) document.title = `${this.q} | Xé Preço`;
 
@@ -88,7 +88,7 @@ export default class ProductsPage {
     const params = new URLSearchParams();
     if (q) params.set('q', q);
     if (categoria) params.set('categoria', categoria);
-    if (ordem !== 'nome') params.set('ordem', ordem);
+    if (ordem !== ORDENS[0][0]) params.set('ordem', ordem);
     if (pagina > 1) params.set('pagina', pagina);
     const texto = params.toString();
     return `/produtos${texto ? `?${texto}` : ''}`;

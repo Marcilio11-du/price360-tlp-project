@@ -26,12 +26,16 @@
 }
 
 .product-card__media {
+  position: relative;
   aspect-ratio: 4 / 3;
-  padding: var(--space-4);
+  margin: var(--space-4);
   flex-shrink: 0;
 }
 
+/* Fora do fluxo, para a proporção da imagem não esticar o cartão */
 .product-card__image {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -180,8 +184,7 @@
   .product-card__media {
     width: 88px;
     height: 88px;
-    aspect-ratio: auto;
-    padding: 0;
+    margin: 0;
   }
 
   .product-card__body { padding: 0; }

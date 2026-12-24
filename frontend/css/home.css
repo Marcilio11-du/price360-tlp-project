@@ -117,16 +117,20 @@
 
   .home-search {
     min-height: 58px;
-    padding-left: 18px;
+    gap: var(--space-2);
+    padding: 6px 6px 6px 16px;
   }
 
-  .home-search__go { padding: 0 1.1rem; }
+  .home-search__go { padding: 0 1rem; }
+  .home-search__hint { font-size: 0.9375rem; }
+  .home-section__title { font-size: 1.1875rem; }
+  .home-section__header .home-section__title { white-space: nowrap; }
 
   /* Uma linha que desliza: as categorias não empurram os produtos */
   .categories-row {
     flex-wrap: nowrap;
-    margin-inline: -16px;
-    padding: 4px 16px;
+    margin-inline: -12px;
+    padding: 4px 12px;
     overflow-x: auto;
     scrollbar-width: none;
   }

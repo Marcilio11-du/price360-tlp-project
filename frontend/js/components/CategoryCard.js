@@ -295,7 +295,7 @@ const KEYWORD_MAP = [
   // ── Tecnologia / Electrónica (categorias reais do scraper) ──
   {
     keys: [
-      "telemovel", "smartphone", "iphone", "redmi", "galaxy",
+      "telemove", "smartphone", "iphone", "redmi", "galaxy",
       "tablet", "ipad", "celular", "telefone",
     ],
     icon: "telemovel",
@@ -315,7 +315,7 @@ const KEYWORD_MAP = [
   {
     keys: [
       "carregad", "cabo", "energia", "bateria", "powerbank",
-      "tomada", "extensao", "fonte", "ups", "adaptador",
+      "tomada", "extensao", "fonte", "ups", "adaptador", "acessorio",
     ],
     icon: "energia",
   },

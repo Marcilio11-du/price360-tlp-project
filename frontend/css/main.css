@@ -273,13 +273,6 @@ ol {
     background-color: var(--color-gray-100);
 }
 
-.btn--success {
-    background-color: var(--color-savings-dark);
-    color: var(--color-surface);
-}
-.btn--success:hover {
-    background-color: var(--color-savings);
-}
 
 .btn--cancel {
     background-color: var(--color-gray-600);
@@ -304,10 +297,6 @@ ol {
     font-size: var(--font-size-sm);
 }
 
-.btn--lg {
-    padding: 0.875rem 2rem;
-    font-size: var(--font-size-lg);
-}
 
 /* Botão circular com ícone */
 .btn--icon {
@@ -399,60 +388,6 @@ ol {
     border-width: 0;
 }
 
-/* Alinhamento de texto */
-.text-center {
-    text-align: center;
-}
-.text-left {
-    text-align: left;
-}
-.text-right {
-    text-align: right;
-}
-
-/* Flexbox */
-.flex {
-    display: flex;
-}
-.flex-col {
-    flex-direction: column;
-}
-.items-center {
-    align-items: center;
-}
-.justify-center {
-    justify-content: center;
-}
-.justify-between {
-    justify-content: space-between;
-}
-.flex-wrap {
-    flex-wrap: wrap;
-}
-.flex-1 {
-    flex: 1;
-}
-
-/* Gap */
-.gap-1 {
-    gap: var(--space-1);
-}
-.gap-2 {
-    gap: var(--space-2);
-}
-.gap-3 {
-    gap: var(--space-3);
-}
-.gap-4 {
-    gap: var(--space-4);
-}
-.gap-6 {
-    gap: var(--space-6);
-}
-.gap-8 {
-    gap: var(--space-8);
-}
-
 /* Visibilidade */
 .hidden {
     display: none !important;
@@ -462,25 +397,8 @@ ol {
 }
 
 /* Cores de texto rápidas */
-.text-primary {
-    color: var(--color-accent);
-}
-.text-secondary {
-    color: var(--color-accent);
-}
-.text-error {
-    color: var(--color-error);
-}
-.text-success {
-    color: var(--color-savings);
-}
 .text-muted {
     color: var(--color-gray-600);
-}
-
-/* Largura total */
-.w-full {
-    width: 100%;
 }
 
 /* Truncate texto */
@@ -533,9 +451,6 @@ ol {
     }
 
     /* Ocultar elementos grandes em mobile */
-    .hide-mobile {
-        display: none !important;
-    }
 }
 
 /* Mobile pequeno (≤480px) */
@@ -577,30 +492,6 @@ ol {
         font-size: 0.85rem;
     }
 
-    .btn--lg {
-        padding: 0.5rem 1rem;
-    }
-
-    /* Grids em mobile */
-    .grid {
-        grid-template-columns: 1fr;
-    }
-
-    .grid--2 {
-        grid-template-columns: 1fr;
-    }
-
-    .grid--3 {
-        grid-template-columns: 1fr;
-    }
-
-    .grid--4 {
-        grid-template-columns: repeat(2, 1fr);
-    }
-
-    .gap-4 { gap: 12px; }
-    .gap-6 { gap: 16px; }
-    .gap-8 { gap: 16px; }
 }
 
 /* ─── Estado "catálogo a ser populado" (bootstrap inicial) ───── */

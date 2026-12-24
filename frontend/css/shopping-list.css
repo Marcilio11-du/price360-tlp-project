@@ -3,7 +3,7 @@
    ============================================================= */
 
 .shopping-list-page {
-    padding: var(--space-8) 0 120px; /* espaço para o sticky footer */
+    padding-bottom: 120px; /* espaço para o sticky footer */
     min-height: 70vh;
 }
 
@@ -124,7 +124,7 @@
     width: 40px;
     height: 40px;
     border-radius: 10px;
-    background: linear-gradient(135deg, var(--color-accent), var(--color-accent-light));
+    background: var(--color-accent-light);
     color: var(--color-on-accent);
     display: flex;
     align-items: center;
@@ -433,7 +433,7 @@
     color: var(--color-text-on-light);
 }
 .sl-sticky-footer__compare {
-    background: linear-gradient(135deg, var(--color-accent), var(--color-accent-dark));
+    background: var(--color-accent);
     color: var(--color-on-accent);
     border: none;
     border-radius: var(--radius-md);
@@ -474,7 +474,7 @@
     width: 48px;
     height: 48px;
     border-radius: 12px;
-    background: linear-gradient(135deg, var(--color-accent), var(--color-accent-light));
+    background: var(--color-accent-light);
     color: var(--color-on-accent);
     display: flex;
     align-items: center;
@@ -535,7 +535,7 @@
     width: 36px;
     height: 36px;
     border-radius: 9px;
-    background: linear-gradient(135deg, var(--color-accent), var(--color-accent-light));
+    background: var(--color-accent-light);
     color: var(--color-on-accent);
     display: flex;
     align-items: center;

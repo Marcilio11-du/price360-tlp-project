@@ -55,6 +55,7 @@ const findByUser = async (idUtilizador) => {
     INNER JOIN Produto p   ON p.id = f.id_produto AND p.deleted_at IS NULL
     INNER JOIN Categoria c ON c.id = p.id_categoria
     LEFT JOIN Produto_Loja pl ON pl.id_produto = p.id AND pl.deleted_at IS NULL AND pl.preco > 0
+      AND pl.id_loja IN (SELECT id FROM Loja WHERE deleted_at IS NULL)
     WHERE f.id_utilizador = ?
     GROUP BY f.id, f.id_produto, p.nome, p.marca, p.descricao, c.id, c.nome,
              f.preco_no_momento, f.created_at

@@ -26,7 +26,7 @@
   width: 100%;
   min-height: 100vh;
   background: linear-gradient(180deg, var(--color-bg-light) 0%, var(--color-surface) 55%);
-  padding: 3rem 0 4rem;
+  padding: 7rem 0 4rem;
 }
 
 .profile-header {
@@ -143,11 +143,11 @@
 
 .profile-avatar-btn--primary {
   background: var(--profile-accent-blue);
-  color: white;
+  color: var(--color-on-accent);
 }
 
 .profile-avatar-btn--primary:hover {
-  background: var(--profile-accent-blue-dark);
+  background: var(--color-accent-light);
 }
 
 .profile-avatar-btn--danger {
@@ -388,11 +388,11 @@
 
 .profile-btn--primary {
   background: var(--profile-accent-blue);
-  color: white;
+  color: var(--color-on-accent);
 }
 
 .profile-btn--primary:hover:not(:disabled) {
-  background: var(--profile-accent-blue-dark);
+  background: var(--color-accent-light);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
 }
 
@@ -418,7 +418,7 @@
 
 @media (max-width: 768px) {
   .profile-page {
-    padding: 2rem 0 3rem;
+    padding: 6rem 0 3rem;
   }
 
   .profile-container {
@@ -462,7 +462,7 @@
 
 @media (max-width: 480px) {
   .profile-page {
-    padding: 1.5rem 0 2.5rem;
+    padding: 5rem 0 2.5rem;
   }
 
   .profile-container {

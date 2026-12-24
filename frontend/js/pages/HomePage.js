@@ -43,7 +43,7 @@ export default class HomePage {
         <section class="container home-section" aria-labelledby="titulo-produtos">
           <div class="home-section__header">
             <h2 class="home-section__title" id="titulo-produtos">Compara estes produtos</h2>
-            <a href="#/produtos?ordem=lojas" class="link-more">Ver todos</a>
+            <a href="#/produtos" class="link-more">Ver todos</a>
           </div>
           <div class="products-grid" id="home-products">${Loader.renderSkeleton(4)}</div>
         </section>

@@ -186,7 +186,7 @@
 }
 
 .auth-card__submit:hover {
-  background-color: var(--color-accent-dark);
+  background-color: var(--color-accent-light);
   transform: translateY(-1px);
   box-shadow: 0 4px 14px rgba(245, 166, 35, 0.4);
 }

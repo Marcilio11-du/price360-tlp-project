@@ -85,6 +85,18 @@ describe('top 3 e listagem agrupada', { skip: !temBD && 'TEST_DB_PORT não defin
     await db?.end();
   });
 
+  test('favoritos: preço e lojas só com stock; esgotado mostra o último preço', async () => {
+    const nomes = ['1 comum', '2 esgotado barato', '3 esgotado', '5 sem ofertas'];
+    for (const nome of nomes) await inserir('INSERT INTO Favorito (id_utilizador, id_produto) SELECT MIN(id), ? FROM Utilizador WHERE email = \'u0@teste.ao\'', [produto[nome]]);
+    const r = await pedir('GET', '/favorites', { token });
+    assert.equal(r.status, 200, JSON.stringify(r.corpo));
+    const ver = (nome) => {
+      const f = r.corpo.data.find((x) => x.id_produto === produto[nome]);
+      return [f.disponivel, f.preco_min, f.total_lojas];
+    };
+    assert.deepEqual(nomes.map(ver), [[true, 100000, 4], [true, 80, 2], [false, 70, 0], [false, null, 0]]);
+  });
+
   test('compare: campos novos sem perder os antigos', async () => {
     const d = await comparar('1 comum');
     assert.deepEqual([d.total_ofertas, d.total_elegiveis, d.top_ofertas.length], [4, 4, 3]);
