@@ -75,6 +75,7 @@ func Novo(o Opcoes) (*Cliente, error) {
 	c := &Cliente{opcoes: o, host: semWWW(base.Host), limite: rate.NewLimiter(rate.Every(o.Intervalo), 1)}
 	transporte := http.DefaultTransport.(*http.Transport).Clone()
 	transporte.MaxConnsPerHost = 2
+	transporte.TLSHandshakeTimeout = 30 * time.Second // há lojas com servidores lentos
 	c.http = &http.Client{Transport: transporte, CheckRedirect: c.verificarRedireccao}
 	return c, nil
 }
