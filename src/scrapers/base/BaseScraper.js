@@ -2,9 +2,45 @@
  * @file BaseScraper.js
  * @description Classe abstrata para todos os scrapers de lojas.
  * Define interface padrão e métodos utilitários comuns.
+ *
+ * ── Contrato de uma oferta ──────────────────────────────────────────────────
+ * `searchProduct(termo)` devolve um array de ofertas criadas com
+ * `this.criarOferta({...})`, com esta forma:
+ *
+ *   store        string   Nome da loja (preenchido por criarOferta)
+ *   storeCode    string   Código da loja, ex.: "ncr" (preenchido por criarOferta)
+ *   name         string   Nome tal como a loja o publica, sem entidades HTML
+ *   marca        string?  Marca indicada pela loja
+ *   referencia   string?  Part number do FABRICANTE (ou EAN). É a melhor prova
+ *                         para juntar produtos entre lojas; códigos internos da
+ *                         loja não servem aqui, só em `idExterno`
+ *   idExterno    string?  SKU ou ID do artigo na loja
+ *   cor          string?  Cor, se a loja a indicar à parte (senão sai do nome)
+ *   price        number?  Preço final em kwanzas; `null` quando a loja não o mostra
+ *   currency     string   Sempre "AOA"
+ *   url, image   string?
+ *   categoria    string?  Categoria da loja, sem mapear (ver utils/categorias.js).
+ *                         Pode ser um caminho: "/Informática/Portáteis/"
+ *   quantidade   number   Stock real. 0 = esgotado. Se a loja só diz "em stock",
+ *                         sem quantidade, usa-se 1 (= "há pelo menos uma")
+ *   source       string   Origem dos dados, ex.: "VTEX API"
+ *   fetchedAt    string   ISO 8601 (preenchido por criarOferta)
+ *
+ * Regras:
+ *   - Ofertas esgotadas ou sem preço TÊM de ser devolvidas, com quantidade 0.
+ *     Se forem omitidas, o site continua a mostrá-las como disponíveis.
+ *   - Uma oferta sem preço conta sempre como quantidade 0.
+ *   - `[]` significa "a loja respondeu e não tem resultados". Qualquer falha é
+ *     lançada: LojaBloqueadaError (401/403/challenge) ou FalhaLojaError.
  */
 
 const axios = require('axios');
+const { FalhaLojaError, LojaBloqueadaError } = require('./erros');
+const { limparTexto } = require('../../utils/texto');
+const { normalizarMoeda } = require('../../utils/moeda');
+
+/** Páginas de verificação do Cloudflare e semelhantes. */
+const RE_CHALLENGE = /<title>\s*(?:just a moment|um momento|attention required)|cf-browser-verification|challenge-platform|_cf_chl_/i;
 
 class BaseScraper {
   /**
@@ -31,7 +67,7 @@ class BaseScraper {
   /**
    * Método abstrato que deve ser implementado por cada scraper.
    * @param {string} query - Termo de busca
-   * @returns {Promise<Array>} Array de produtos encontrados
+   * @returns {Promise<Array>} Ofertas encontradas (ver contrato no topo do ficheiro)
    */
   async searchProduct(query) {
     throw new Error(`searchProduct() não implementado em ${this.constructor.name}`);
@@ -39,37 +75,111 @@ class BaseScraper {
 
   /**
    * Faz uma requisição HTTP com retry automático.
+   * Só repete o que pode passar sozinho: erros de rede, 5xx e 429.
    * @param {string} url - URL da requisição
    * @param {object} options - Opções adicionais (método, data, etc)
    * @returns {Promise<object>} Resposta do servidor
+   * @throws {LojaBloqueadaError} 401, 403 ou página de challenge
+   * @throws {FalhaLojaError} qualquer outra falha
    */
   async fetchWithRetry(url, options = {}) {
     let lastError;
+    let tentativas = 0;
 
     for (let attempt = 1; attempt <= this.maxRetries; attempt++) {
+      tentativas = attempt;
       try {
         const response = await axios.get(url, {
           headers: this.headers,
           timeout: this.timeout,
           ...options
         });
+        if (this.eChallenge(response)) {
+          throw new LojaBloqueadaError(this.storeName, 'A loja devolveu uma página de verificação (challenge).', { status: response.status });
+        }
         return response.data;
       } catch (error) {
+        if (error instanceof LojaBloqueadaError) throw error;
+        const status = error.response?.status ?? null;
+        if (status === 401 || status === 403 || this.eChallenge(error.response)) {
+          throw new LojaBloqueadaError(this.storeName, `Acesso recusado pela loja (HTTP ${status}).`, { status, causa: error });
+        }
+
         lastError = error;
         console.warn(
           `[${this.storeName}] Tentativa ${attempt}/${this.maxRetries} falhou: ${error.message}`
         );
 
+        // Um 4xx não muda por insistir; o 429 pede apenas mais tempo.
+        if (status >= 400 && status < 500 && status !== 429) break;
+
         // Se for última tentativa, não aguardar
         if (attempt < this.maxRetries) {
-          await this.delay(this.retryDelay * attempt); // Delay crescente
+          await this.delay(this.tempoDeEspera(error, attempt));
         }
       }
     }
 
-    throw new Error(
-      `[${this.storeName}] Falha após ${this.maxRetries} tentativas: ${lastError.message}`
+    throw new FalhaLojaError(
+      this.storeName,
+      `Falha após ${tentativas} tentativa(s): ${lastError.message}`,
+      { status: lastError.response?.status ?? null, causa: lastError }
     );
+  }
+
+  /** Espera crescente, ou o Retry-After da loja (máx. 60 s). */
+  tempoDeEspera(error, attempt) {
+    const pedido = Number(error.response?.headers?.['retry-after']);
+    if (Number.isFinite(pedido) && pedido > 0) return Math.min(pedido * 1000, 60000);
+    return this.retryDelay * attempt;
+  }
+
+  /** A resposta é uma página de verificação em vez dos dados pedidos? */
+  eChallenge(response) {
+    if (!response) return false;
+    if (response.headers?.['cf-mitigated'] === 'challenge') return true;
+    return typeof response.data === 'string' && RE_CHALLENGE.test(response.data);
+  }
+
+  /** Lança FalhaLojaError quando a resposta não tem o formato esperado. */
+  exigirArray(valor, descricao) {
+    if (Array.isArray(valor)) return valor;
+    throw new FalhaLojaError(this.storeName, `Resposta inesperada: ${descricao} não é uma lista (${typeof valor}).`);
+  }
+
+  /**
+   * Cria uma oferta segundo o contrato descrito no topo do ficheiro.
+   * @param {object} dados
+   * @returns {object|null} Oferta, ou null se não for aproveitável
+   */
+  criarOferta(dados) {
+    const texto = (v) => limparTexto(v) || null;
+    const moeda = normalizarMoeda(dados.currency);
+    if (!moeda) {
+      this.log('warn', 'Oferta ignorada: preço noutra moeda', { nome: dados.name, moeda: dados.currency });
+      return null;
+    }
+
+    const preco = this.normalizePrice(dados.price);
+    const quantidade = Math.floor(Number(dados.quantidade));
+    const oferta = {
+      store: this.storeName,
+      storeCode: this.storeCode,
+      name: texto(dados.name),
+      marca: texto(dados.marca),
+      referencia: texto(dados.referencia),
+      idExterno: texto(dados.idExterno),
+      cor: texto(dados.cor),
+      price: preco > 0 ? preco : null,
+      currency: moeda,
+      url: dados.url || null,
+      image: dados.image || null,
+      categoria: texto(dados.categoria),
+      quantidade: preco > 0 && quantidade > 0 ? quantidade : 0,
+      source: dados.source || this.constructor.name,
+      fetchedAt: new Date().toISOString(),
+    };
+    return this.isValidProduct(oferta) ? oferta : null;
   }
 
   /**
@@ -89,6 +199,9 @@ class BaseScraper {
   normalizePrice(price) {
     if (typeof price === 'number') return price;
     if (!price) return 0;
+
+    // "48420.50" vindo de uma API: o ponto é decimal e não separador de milhares
+    if (/^\s*\d+\.\d{1,2}\s*$/.test(price)) return parseFloat(price);
 
     // Remove espaços, pontos de separador de milhares, e converte vírgula em ponto
     const normalized = String(price)
@@ -125,7 +238,8 @@ class BaseScraper {
   }
 
   /**
-   * Validação básica de produto.
+   * Validação básica de produto. Sem preço só é válido se estiver esgotado:
+   * serve para marcar como indisponível uma oferta que já conhecemos.
    * @param {object} product - Objeto produto
    * @returns {boolean} True se válido
    */
@@ -134,9 +248,8 @@ class BaseScraper {
       product &&
       typeof product === 'object' &&
       product.name &&
-      String(product.name).trim().length > 0 &&
-      typeof product.price === 'number' &&
-      product.price > 0
+      String(product.name).trim().length >= 3 &&
+      ((typeof product.price === 'number' && product.price > 0) || product.quantidade === 0)
     );
   }
 

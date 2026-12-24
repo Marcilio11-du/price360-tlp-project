@@ -327,7 +327,7 @@ const KEYWORD_MAP = [
   },
   {
     keys: [
-      "eletro", "midea", "micro-ondas", "frigorifico", "maquina de lavar",
+      "eletro", "electro", "midea", "micro-ondas", "frigorifico", "maquina de lavar",
       "ferro de engomar", "air fryer", "fritadeira", "batedeira", "aquecedor",
       "cafeteira", "torradeira", "liquidific", "panela", "frigideira",
       "fogao", "grelhad", "bebedor", "aspirador",

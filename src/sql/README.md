@@ -7,7 +7,7 @@ Este diretório contém o registo das **lojas reais** do projecto.
 
 ## Conteúdo
 
-- **seed-database.js** — Regista as lojas reais (NCR, Buitanda, MultiTek, iTec)
+- **seed-database.js** — Regista as lojas reais (NCR, Buitanda)
   e os seus sites oficiais em `Link_Loja`.
 - **create-admin.js** — Cria um utilizador administrador.
 - `product_table.sql`, `store_product_table.sql`, `user_table.sql` — Referência
@@ -22,7 +22,7 @@ npm run seed
 
 O comando:
 
-1. Insere as 4 lojas reais com código único (`ncr`, `buitanda`, `multitek`, `itec`)
+1. Insere as lojas reais com código único (`ncr`, `buitanda`)
 2. Regista os links oficiais das lojas
 
 ## De onde vêm os produtos?

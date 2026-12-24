@@ -7,13 +7,13 @@ Pipeline automatizado para coleta e atualização de preços de lojas de e-comme
 ```
 src/scrapers/
 ├── base/
-│   ├── BaseScraper.js       # Classe abstrata para todos os scrapers
+│   ├── BaseScraper.js       # Classe abstrata e contrato das ofertas
+│   ├── erros.js             # LojaBloqueadaError e FalhaLojaError
 │   └── ScraperConfig.js     # Configuração centralizada de lojas
 ├── stores/
 │   ├── NcrScraper.js        # Implementação NCR Angola
 │   ├── BuitandaScraper.js   # Implementação Buitanda
-│   ├── MultiTekScraper.js   # Implementação MultiTek
-│   └── ItecScraper.js       # Implementação iTec
+│   └── ItecScraper.js       # iTec (inactivo, a reescrever)
 ├── pipeline/
 │   ├── ScraperPipeline.js   # Orquestra execução de scrapers
 │   ├── DatabaseUpsert.js    # Lógica de insert/update em BD
@@ -70,14 +70,16 @@ class NovaLojasScraper extends BaseScraper {
   }
 
   async searchProduct(query) {
-    // Implementar lógica específica
-    return [{
-      name: 'Produto',
-      price: 1000,
-      url: 'https://...',
-      image: 'https://...',
-      storeCode: 'codigo_loja'
-    }];
+    // fetchWithRetry lança LojaBloqueadaError/FalhaLojaError: não as apanhar aqui,
+    // para que uma falha nunca pareça "sem resultados".
+    const dados = this.exigirArray(await this.fetchWithRetry(url), 'a lista de produtos');
+    return dados.map((p) => this.criarOferta({
+      name: p.nome,
+      referencia: p.partNumber,  // do fabricante; códigos da loja vão em idExterno
+      price: p.preco,
+      quantidade: p.stock,       // 0 se esgotado: devolver na mesma
+      url: p.link,
+    })).filter(Boolean);
   }
 }
 
@@ -110,21 +112,36 @@ const SCRAPER_CONFIG = {
 {
   store: 'NCR Angola',
   storeCode: 'ncr',
-  name: 'Laptop Dell XPS 13',
-  price: 1500000,              // Em número (sem formatação)
-  priceFormatted: '1.500.000', // String formatada
-  currency: 'AKZ',
+  name: 'Smartphone Galaxy A17 DS 4G 4GB 128GB Preto',
+  marca: 'SAMSUNG',
+  referencia: 'SM-A175FZKNAFB', // Do fabricante, ou null
+  idExterno: '5041',
+  cor: 'PRETO',
+  price: 295990,               // null se a loja não o mostra
+  currency: 'AOA',
   url: 'https://...',
   image: 'https://...',
+  categoria: '/Smartphones e Tablets/Smartphones/Android/',
+  quantidade: 100,             // 0 = esgotado; 1 se a loja só diz "em stock"
   source: 'VTEX API',
   fetchedAt: '2026-05-26T03:00:00Z'
 }
 ```
+O contrato completo está no topo de `base/BaseScraper.js`.
+
+### Produtos, cores e categorias
+- O mesmo artigo em lojas diferentes fica num só `Produto`
+  (`src/utils/productMatching.js`). Na dúvida, não se junta.
+- Cores diferentes são um só produto. Cada loja tem uma oferta por produto: a
+  cor mais barata em stock, guardada em `Produto_Loja.cor`.
+- As categorias das lojas são convertidas nas nossas (`src/utils/categorias.js`).
+- Para juntar duplicados já gravados: `node scripts/mergeDuplicateProducts.js`
+  mostra o que faria; com `--aplicar` altera a base de dados.
 
 ### Resultado de Upsert
 ```javascript
 {
-  action: 'insert' | 'update' | 'error',
+  action: 'insert' | 'update' | 'skip' | 'variante' | 'error',
   success: boolean,
   data: {
     id_produto_loja: number,
@@ -145,13 +162,13 @@ const SCRAPER_CONFIG = {
   startTime: Date,
   endTime: Date,
   totalDuration: number,        // Milissegundos
-  processed: number,             // Lojas processadas
-  failed: number,                // Lojas com erro
+  processed: number,             // Lojas concluídas
+  failed: number,                // Lojas bloqueadas ou que falharam
   totalInserts: number,
   totalUpdates: number,
   totalErrors: number,
   scrapers: {
-    'ncr': { success, upsertStats, ... },
+    'ncr': { success, estado: 'concluida' | 'bloqueada' | 'falhou', termosFalhados, upsertStats, ... },
     // ... outras lojas ...
   }
 }
@@ -186,7 +203,7 @@ const stats = await DatabaseUpsert.getStats();
 ```javascript
 const { DatabaseUpsert } = require('./scrapers');
 
-// Remove registros com mais de 30 dias sem atualização
+// Esconde (deleted_at) ofertas não vistas há mais de 30 dias; voltam se reaparecerem
 await DatabaseUpsert.cleanOldData(30);
 ```
 
@@ -211,7 +228,9 @@ Cada linha é um JSON estruturado:
 
 ## ⚠️ Tratamento de Erros
 
-- **Retry automático**: 3 tentativas com backoff crescente
+- **Retry automático**: 3 tentativas para erros de rede, 5xx e 429; os outros 4xx não se repetem
+- **Loja bloqueada** (401, 403 ou challenge): pára logo e fica com estado `bloqueada`
+- **Ofertas não vistas**: uma execução falhada nunca as altera
 - **Validação de produtos**: Só inserem produtos com nome, preço válido
 - **Logs detalhados**: Cada erro é registado com stack trace
 - **Graceful degradation**: Falha de 1 loja não afeta outras
@@ -220,12 +239,12 @@ Cada linha é um JSON estruturado:
 
 - User-Agent customizado para evitar bloqueios
 - Timeout de 35 segundos por requisição
-- Rate limiting com delays entre buscas (500ms)
+- Rate limiting com delays entre buscas (1 s)
 - Limite de 1000 produtos por scraper por execução
 
 ## 📈 Próximas Melhorias
 
-- [ ] Implementação completa de Buitanda, MultiTek, iTec
+- [ ] Reescrever iTec e adicionar novas lojas
 - [ ] Novas lojas reais (validar acesso à API antes de adicionar)
 - [ ] Scraping de avaliações e disponibilidade
 - [ ] Webhook para notificações de mudanças de preço
@@ -237,7 +256,8 @@ Cada linha é um JSON estruturado:
 - ✅ Arquitetura base implementada
 - ✅ NCR Angola funcional (VTEX API)
 - ✅ Pipeline e scheduler funcionais
-- ⏳ Buitanda, MultiTek, iTec em progresso
+- ✅ Buitanda
+- ⏳ iTec em progresso
 - ⏳ Dashboard de monitoramento pendente
 
 ---
