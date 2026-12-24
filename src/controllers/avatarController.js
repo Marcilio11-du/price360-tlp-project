@@ -95,7 +95,8 @@ const uploadUserAvatar = async (req, res) => {
 
     // Se o utilizador já tinha avatar anterior, remover
     if (user.avatar_path) {
-      const oldAvatarPath = path.join(__dirname, "..", "..", "frontend", user.avatar_path);
+      // Só o nome do ficheiro conta: nunca apagar fora da pasta de avatares
+      const oldAvatarPath = path.join(uploadsDir, path.basename(user.avatar_path));
       try {
         await fs.unlink(oldAvatarPath);
         console.log(`Avatar anterior removido: ${oldAvatarPath}`);
@@ -114,7 +115,9 @@ const uploadUserAvatar = async (req, res) => {
 
     // Mover ficheiro para localização final
     try {
-      await fs.rename(req.file.path, finalPath);
+      // copyFile + unlink: o rename falha (EXDEV) se /tmp for outro sistema de ficheiros
+      await fs.copyFile(req.file.path, finalPath);
+      await fs.unlink(req.file.path).catch(() => {});
       console.log(`Avatar salvo com sucesso: ${finalPath}`);
     } catch (moveError) {
       console.error("Erro ao mover ficheiro:", moveError);
@@ -148,7 +151,7 @@ const uploadUserAvatar = async (req, res) => {
     return sendSuccess(
       res,
       200,
-      { user: updatedUser, avatarPath: relativePath },
+      { user: userModel.toPublicUser(updatedUser), avatarPath: relativePath },
       "Avatar enviado e guardado com sucesso.",
     );
   } catch (error) {

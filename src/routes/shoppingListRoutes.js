@@ -8,7 +8,12 @@
 
 const express = require("express");
 const shoppingListController = require("../controllers/shoppingListController");
-const { authenticate } = require("../middlewares/authenticate");
+const {
+  authenticate,
+  isAdmin,
+  selfOrAdmin,
+} = require("../middlewares/authenticate");
+const { requireListOwner } = require("../middlewares/authorizeShoppingList");
 const {
   validateShoppingListIdParam,
   validateClientIdParam,
@@ -18,23 +23,28 @@ const {
 
 const router = express.Router();
 
-router.get("/", shoppingListController.getShoppingLists);
-router.get("/all", shoppingListController.getAllShoppingLists);
-router.get("/deleted", shoppingListController.getDeletedShoppingLists);
+// Todas as rotas exigem sessão; cada lista só é acessível ao dono (ou a um admin).
+router.use(authenticate);
+
+router.get("/", isAdmin, shoppingListController.getShoppingLists);
+router.get("/all", isAdmin, shoppingListController.getAllShoppingLists);
+router.get("/deleted", isAdmin, shoppingListController.getDeletedShoppingLists);
 router.get(
   "/client/:clientId",
   validateClientIdParam,
+  selfOrAdmin("clientId"),
   shoppingListController.getShoppingListsByClient,
 );
 router.get(
   "/:id/optimizar",
-  authenticate,
   validateShoppingListIdParam,
+  requireListOwner,
   shoppingListController.getOptimizedList,
 );
 router.get(
   "/:id",
   validateShoppingListIdParam,
+  requireListOwner,
   shoppingListController.getShoppingListById,
 );
 router.post(
@@ -45,22 +55,26 @@ router.post(
 router.put(
   "/:id",
   validateShoppingListIdParam,
+  requireListOwner,
   validateUpdateShoppingList,
   shoppingListController.updateShoppingList,
 );
 router.delete(
   "/:id",
   validateShoppingListIdParam,
+  requireListOwner,
   shoppingListController.deleteShoppingList,
 );
 router.patch(
   "/:id/restore",
   validateShoppingListIdParam,
+  requireListOwner,
   shoppingListController.restoreShoppingList,
 );
 router.delete(
   "/:id/hard",
   validateShoppingListIdParam,
+  requireListOwner,
   shoppingListController.hardDeleteShoppingList,
 );
 

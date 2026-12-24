@@ -234,6 +234,19 @@ const validateUpdateUser = (req, res, next) => {
     }
   }
 
+  // Os campos obrigatórios na BD não podem ser apagados
+  for (const field of ["email", "palavra_passe", "role"]) {
+    if (req.body[field] !== undefined && !req.body[field]) {
+      errors.push(`O campo ${field} nao pode ser vazio.`);
+    }
+  }
+
+  // O caminho só é definido pelo upload; aqui serve apenas para remover o avatar.
+  // Um caminho livre permitiria apagar ficheiros do servidor no upload seguinte.
+  if (req.body.avatar_path !== undefined && req.body.avatar_path !== null) {
+    errors.push("O campo avatar_path so aceita null (remover o avatar).");
+  }
+
   if (errors.length > 0) {
     return sendValidationError(res, errors);
   }
