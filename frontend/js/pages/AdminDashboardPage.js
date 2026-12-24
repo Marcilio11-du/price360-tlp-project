@@ -107,7 +107,11 @@ export default class AdminDashboardPage {
         api.get('/categories'),
         api.get('/store-products/catalog-status'),
         api.get('/admin/scraping/config'),
-        api.get('/admin/scraping/status'),
+        // 503 quando o servidor arranca com ENABLE_SCRAPERS=false
+        api.get('/admin/scraping/status').catch((err) => {
+          if (err.status === 503) return null;
+          throw err;
+        }),
       ]);
 
       const totalUtilizadores = (users.data || []).length;
@@ -121,7 +125,8 @@ export default class AdminDashboardPage {
       const scrapers  = cfg.scrapers || [];
       const activos   = scrapers.filter(s => s.ativo).length;
 
-      const st    = scrapingStatus.data || {};
+      const scrapersLigados = Boolean(scrapingStatus);
+      const st    = scrapingStatus?.data || {};
       const stats = st.ultimasEstatisticas || null;
       const statsScrapers = stats?.scrapers || {};
       const ultimaExecFmt = st.ultimaExecucao
@@ -185,13 +190,13 @@ export default class AdminDashboardPage {
                   ${st.emExecucao
                     ? '<span style="display:inline-flex;align-items:center;gap:.4rem;font-size:var(--font-size-xs);font-weight:700;color:#e6740a;"><span style="width:8px;height:8px;border-radius:50%;background:#e6740a;animation:pulse-dot 1.2s infinite;"></span>Em execução…</span>'
                     : ''}
-                  <button id="btn-run-scrapers" class="btn btn--primary btn--sm" ${st.emExecucao ? 'disabled' : ''}>
+                  <button id="btn-run-scrapers" class="btn btn--primary btn--sm" ${st.emExecucao || !scrapersLigados ? 'disabled' : ''}>
                     ${st.emExecucao ? 'A correr…' : 'Correr scrapers agora'}
                   </button>
                 </div>
               </div>
-              <p style="font-size:var(--font-size-xs);color:var(--color-gray-500);margin-bottom:.75rem;">
-                Última execução: ${escapeHtml(ultimaExecFmt)}${stats ? ` · <span class="icon">${plus}</span> ${stats.totalInserts ?? 0} inserções · <span class="icon">${refresh}</span> ${stats.totalUpdates ?? 0} actualizações · <span class="icon">${warning}</span> ${stats.totalErrors ?? 0} erros` : ''}
+              <p style="font-size:var(--font-size-xs);color:var(--color-text-muted);margin:.75rem 1.25rem;">
+                ${scrapersLigados ? `Última execução: ${escapeHtml(ultimaExecFmt)}` : 'Os scrapers estão desligados neste servidor.'}${stats ? ` · <span class="icon">${plus}</span> ${stats.totalInserts ?? 0} inserções · <span class="icon">${refresh}</span> ${stats.totalUpdates ?? 0} actualizações · <span class="icon">${warning}</span> ${stats.totalErrors ?? 0} erros` : ''}
               </p>
               <div class="admin-table-wrapper">
                 <table class="admin-table">
