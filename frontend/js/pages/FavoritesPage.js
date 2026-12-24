@@ -9,10 +9,9 @@ import { api }         from '../api.js';
 import { router }      from '../router.js';
 import { auth }        from '../auth.js';
 import { toast }       from '../components/Toast.js';
-import { ProductCard } from '../components/ProductCard.js';
-import { heart } from '../components/icons.js';
+import { productCardsHtml } from '../components/ProductCard.js';
+import { estadoHtml, mostrarErro } from '../components/CatalogStates.js';
 import { Loader }      from '../components/Loader.js';
-import { observeNewElements } from '../animations.js';
 import { decorateProductCards, invalidateFavoritesCache } from '../components/FavoriteButton.js';
 
 export default class FavoritesPage {
@@ -23,17 +22,16 @@ export default class FavoritesPage {
 
   async render() {
     this.container.innerHTML = `
-      <div class="favorites-page page-wrapper container">
+      <main class="favorites-page page-wrapper container">
         <div class="products-page__header">
-          <h1 class="products-page__title">Os meus Favoritos</h1>
+          <h1 class="products-page__title">Os meus favoritos</h1>
         </div>
         <p class="products-page__count" id="favorites-count"></p>
-        <div class="products-page__grid" id="favorites-grid">${Loader.renderSkeleton(4)}</div>
-      </div>
+        <div class="products-grid" id="favorites-grid">${Loader.renderSkeleton(4)}</div>
+      </main>
     `;
 
     await this.loadFavorites();
-    observeNewElements();
   }
 
   async loadFavorites() {
@@ -52,13 +50,7 @@ export default class FavoritesPage {
         router.navigate('/login');
         return;
       }
-      if (grid) {
-        grid.innerHTML = `
-          <div class="products-page__empty">
-            <div class="empty-icon">!</div>
-            <p>Erro ao carregar favoritos.</p>
-          </div>`;
-      }
+      if (grid) mostrarErro(grid, 'Não foi possível carregar os favoritos.', () => this.loadFavorites());
     }
   }
 
@@ -72,53 +64,17 @@ export default class FavoritesPage {
     }
 
     if (this.favoritos.length === 0) {
-      grid.innerHTML = `
-        <div class="products-page__empty" style="grid-column:1/-1;">
-          <div class="empty-icon empty-icon--svg">${heart}</div>
-          <h3>Ainda não tens favoritos</h3>
-          <p>Toca no coração dos produtos para os guardares aqui.</p>
-          <button type="button" class="btn btn--primary" id="fav-go-products">Ver produtos</button>
-        </div>`;
-      grid.querySelector('#fav-go-products')?.addEventListener('click', () => router.navigate('/produtos'));
+      grid.innerHTML = estadoHtml('Ainda não tens favoritos', 'Toca no coração de um produto para o guardares aqui.',
+        '<a class="btn btn--primary" href="#/produtos">Ver produtos</a>');
       return;
     }
 
-    grid.innerHTML = this.favoritos.map((f) => new ProductCard({
-      id: f.id_produto,
-      nome: f.nome,
-      marca: f.marca,
-      descricao: f.descricao,
-      preco_min: f.preco_min,
-      total_lojas: f.total_lojas,
-      quantidade_total: 1,
-      imagem: f.imagem,
-    }).render()).join('');
-
-    // Clique no card → detalhe
-    grid.querySelectorAll('.product-card').forEach((card) => {
-      card.style.cursor = 'pointer';
-      card.addEventListener('click', (e) => {
-        if (e.target.closest('.btn-add') || e.target.closest('.btn-fav')) return;
-        router.navigate(`/produto?id=${card.dataset.id}`);
-      });
-    });
-
-    grid.querySelectorAll('.product-card').forEach((card) => {
-      card.querySelector('.btn-add')?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const fav = this.favoritos.find((x) => String(x.id_produto) === card.dataset.id);
-        import('./ShoppingListPage.js').then((m) =>
-          m.openAddToListModal(card.dataset.id, fav?.nome || 'Produto'));
-      });
-    });
-
-    observeNewElements();
+    grid.innerHTML = productCardsHtml(this.favoritos.map((f) => ({ ...f, id: f.id_produto })));
 
     // Corações pré-activados + remoção em directo
     decorateProductCards(grid).then(() => {
       this.favoritos.forEach((f) => {
         const btn = grid.querySelector(`.btn-fav[data-produto="${f.id_produto}"]`);
-        btn?.classList.add('btn-fav--active');
         btn?.addEventListener('click', () => {
           setTimeout(async () => {
             try {

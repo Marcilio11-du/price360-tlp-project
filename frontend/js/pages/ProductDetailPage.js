@@ -1,167 +1,235 @@
+/**
+ * @file pages/ProductDetailPage.js
+ * @description Comparação de um produto: as 3 melhores ofertas com a
+ * recomendada em destaque, depois as restantes, o histórico e o alerta.
+ *
+ * A escolha e os motivos vêm da API (src/services/recomendacao.js); aqui só se
+ * decide como mostrar cada caso.
+ */
+
 import { api } from '../api.js';
 import { auth } from '../auth.js';
 import { router } from '../router.js';
 import { toast } from '../components/Toast.js';
+import { Loader } from '../components/Loader.js';
 import { PriceSparkline } from '../components/PriceSparkline.js';
-import { formatPrice, productImgHtml } from '../utils.js';
+import { createFavoriteButton } from '../components/FavoriteButton.js';
+import { estadoHtml, mostrarErro } from '../components/CatalogStates.js';
+import { check, chevronDown, clock, external, list } from '../components/icons.js';
+import { escapeHtml, formatDate, formatPrice, normalizar, productImgHtml, safeUrl } from '../utils.js';
 
-const BEST_BADGE = `
-  <span class="best-price-badge">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2z"/></svg>
-    Melhor Preço
-  </span>`;
+const MAX_DESTAQUE = 3;
+
+/**
+ * Situação do produto, a partir da resposta de /compare.
+ * @returns {{ titulo: string, texto?: string, aviso?: string, destaque: object[] }}
+ */
+export const descreverSituacao = ({ ofertas, top_ofertas: top, estatisticas }) => {
+  if (!ofertas.length) {
+    return { titulo: 'Ainda não há ofertas', texto: 'Nenhuma loja que acompanhamos tem este produto.', destaque: [] };
+  }
+
+  if (!estatisticas?.disponivel) {
+    const [ultima] = ofertas
+      .filter((o) => o.preco > 0)
+      .sort((a, b) => new Date(b.data_atualizacao) - new Date(a.data_atualizacao));
+    return {
+      titulo: 'Indisponível de momento',
+      texto: ultima
+        ? `Último preço conhecido: ${formatPrice(ultima.preco)}, na ${ultima.loja_nome}, em ${formatDate(ultima.data_atualizacao)}.`
+        : 'Está esgotado em todas as lojas que acompanhamos.',
+      destaque: [],
+    };
+  }
+
+  if (!top.length) {
+    return {
+      titulo: 'Últimos preços conhecidos',
+      aviso: 'Preços com mais de 48 horas, confirma na loja.',
+      destaque: ofertas.filter((o) => o.disponivel && o.preco > 0).slice(0, MAX_DESTAQUE),
+    };
+  }
+
+  if (top.length === 1) {
+    return {
+      titulo: estatisticas.total_lojas === 1 ? 'Disponível numa loja' : 'Só uma loja com preço recente',
+      destaque: top,
+    };
+  }
+  return { titulo: `As ${top.length} melhores lojas`, destaque: top };
+};
 
 export default class ProductDetailPage {
   constructor(container) { this.container = container; }
 
-  /** Homepage oficial da loja (último recurso se não houver link do produto). */
-  getFallbackStoreUrl(storeName = '', storeId = null) {
-    const normalizedName = String(storeName || '').trim().toLowerCase();
-    const byId = {
-      7: 'https://www.ncrangola.com',
-      8: 'https://www.buitanda.com',
-      9: 'https://www.multitek.ao',
-      10: 'https://www.itec.co.ao',
-    };
-    if (storeId != null && byId[Number(storeId)]) return byId[Number(storeId)];
-
-    const byName = {
-      'ncr angola': 'https://www.ncrangola.com',
-      'ncr': 'https://www.ncrangola.com',
-      'buitanda': 'https://www.buitanda.com',
-      'multitek': 'https://www.multitek.ao',
-      'itec': 'https://www.itec.co.ao',
-    };
-    return byName[normalizedName] || null;
-  }
-
   async render() {
     const id = Number(router.getQueryParams().id);
-    if (!id) return;
+    if (!Number.isInteger(id) || id < 1) {
+      this._renderNaoEncontrado();
+      return;
+    }
+
+    this.container.innerHTML = `<main class="product-detail page-wrapper container">${Loader.render()}</main>`;
 
     try {
       const [comparison, history] = await Promise.all([
         api.get(`/products/${id}/compare`),
-        api.get(`/products/${id}/historico-precos`),
+        // Sem histórico a comparação continua a ser útil
+        api.get(`/products/${id}/historico-precos`).catch(() => null),
       ]);
-      const { produto, ofertas, estatisticas } = comparison.data;
-
-      // Imagem principal: da melhor oferta (lista já vem ordenada por preço),
-      // senão a primeira oferta que tenha imagem.
-      const heroImage =
-        ofertas.find(o => o.melhor_preco && o.imagem)?.imagem ||
-        ofertas.find(o => o.imagem)?.imagem ||
-        null;
-
-      this.container.innerHTML = `
-        <main class="product-detail page-wrapper container">
-          <a href="#/produtos">← Produtos</a>
-
-          <section class="detail-hero">
-            <figure class="detail-hero__image">${productImgHtml(heroImage, produto.nome, 'detail-hero__img')}</figure>
-            <header class="detail-hero__info">
-              <p>${produto.categoria_nome || ''}</p>
-              <h1>${produto.nome}</h1>
-              <p>${produto.marca || ''}</p>
-              ${produto.descricao ? `<p class="detail-hero__desc">${produto.descricao}</p>` : ''}
-              ${estatisticas ? `
-                <div class="detail-hero__stats">
-                  <div><small>Melhor preço</small><strong>${formatPrice(estatisticas.preco_min)}</strong></div>
-                  <div><small>Poupança máxima</small><strong>${formatPrice(estatisticas.poupanca_absoluta)}</strong></div>
-                  <div><small>Lojas</small><strong>${estatisticas.total_lojas}</strong></div>
-                </div>` : '<p>Ainda não há ofertas.</p>'}
-            </header>
-          </section>
-
-          <section>
-            <h2>Ofertas disponíveis</h2>
-            <div class="offers">
-              ${ofertas.map((o) => this.renderOffer(o, produto)).join('')}
-            </div>
-          </section>
-
-          <section class="price-history">
-            <h2>Histórico de preços</h2>
-            ${PriceSparkline({ pontos: history.data?.pontos || [] })}
-          </section>
-
-          ${auth.isAuthenticated()
-            ? `<form id="price-alert-form" class="price-alert-form">
-                <label>Avisa-me quando custar menos de <input name="preco_alvo" type="number" min="1" step="0.01" required> Kzs</label>
-                <button class="btn btn--primary">Criar alerta</button>
-              </form>`
-            : '<p><a href="#/login">Entre</a> para criar um alerta de preço.</p>'}
-        </main>`;
-
-      this.bind(produto);
-    } catch {
-      this.container.innerHTML = '<main class="page-wrapper container">Não foi possível carregar a comparação.</main>';
+      this._renderProduto(comparison.data, history?.data?.pontos || []);
+    } catch (error) {
+      if (error.status === 404) {
+        this._renderNaoEncontrado();
+        return;
+      }
+      mostrarErro(this.container.querySelector('main'), 'Não foi possível carregar os preços.', () => this.render());
     }
   }
 
-  renderOffer(o, produto) {
-    // Deep-link: URL exacta do produto na loja (guardada pelo scraper)
-    const productUrlAttr = o.produto_url
-      ? ` data-product-url="${String(o.produto_url).replace(/"/g, '&quot;')}"`
-      : '';
-
-    return `
-      <article class="offer ${o.melhor_preco ? 'offer--best' : ''}">
-        <div class="offer__store">
-          <figure class="offer__thumb">${productImgHtml(o.imagem, o.loja_nome, 'offer__thumb-img')}</figure>
-          <div>
-            <a class="offer__store-link" href="#/loja?id=${o.id_loja}"
-               title="Ver perfil da loja ${o.loja_nome || ''}"><strong>${o.loja_nome}</strong></a>
-            <span>${o.municipio || ''}</span>
-          </div>
-        </div>
-        <div class="offer__price-zone">
-          ${o.melhor_preco ? BEST_BADGE : ''}
-          <strong>${formatPrice(o.preco)}</strong>
-          <span>${o.disponivel ? 'Disponível' : 'Indisponível'}</span>
-        </div>
-        <div>
-          <button class="btn-visit-store" data-id="${o.id_loja}"
-                  data-store-name="${(o.loja_nome || '').replace(/"/g, '&quot;')}"${productUrlAttr}>
-            Ver na loja
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-          </button>
-          <button class="btn btn--primary btn-add" data-id="${produto.id}" data-name="${produto.nome}" aria-label="Adicionar à lista">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-          </button>
-        </div>
-      </article>`;
+  _renderNaoEncontrado() {
+    this.container.innerHTML = `
+      <main class="product-detail page-wrapper container">
+        ${estadoHtml('Produto não encontrado', 'Pode ter sido retirado do catálogo.',
+          '<a class="btn btn--primary" href="#/produtos">Ver todos os produtos</a>')}
+      </main>`;
   }
 
-  bind(produto) {
-    // "Ver na loja": abre a página DO PRODUTO no site da loja (deep-link),
-    // caindo para os links registados da loja e por fim para a homepage.
-    this.container.querySelectorAll('.btn-visit-store').forEach(b => b.addEventListener('click', async () => {
-      const deepLink = b.dataset.productUrl;
+  _renderProduto(dados, pontos) {
+    const { produto, ofertas } = dados;
+    const situacao = descreverSituacao(dados);
+    const { titulo, texto, aviso, destaque } = situacao;
+    const imagem = [...destaque, ...ofertas].find((o) => safeUrl(o.imagem))?.imagem;
+    const temRecomendada = destaque.some((o) => o.recomendada);
+    // Os produtos lidos das lojas têm a descrição igual ao nome
+    const descricao = normalizar(produto.descricao) !== normalizar(produto.nome) ? produto.descricao : '';
 
-      if (deepLink) {
-        window.open(deepLink, '_blank', 'noopener,noreferrer');
-        return;
-      }
+    document.title = `${produto.nome} | Xé Preço`;
+    this.container.innerHTML = `
+      <main class="product-detail page-wrapper container">
+        <div class="detail-top">
+          <header class="detail-product">
+            <div class="detail-product__media">${productImgHtml(imagem, produto.nome)}</div>
+            <div class="detail-product__info">
+              <a class="detail-product__category" href="#/produtos?categoria=${Number(produto.id_categoria)}">${escapeHtml(produto.categoria_nome)}</a>
+              <h1>${escapeHtml(produto.nome)}</h1>
+            </div>
+            <div class="detail-product__actions">
+              <button type="button" class="btn btn--quiet" id="btn-add-list"><span class="icon">${list}</span>Adicionar à lista</button>
+            </div>
+          </header>
 
-      try {
-        const links = (await api.get(`/store-links/store/${b.dataset.id}`)).data || [];
-        const fallbackUrl = this.getFallbackStoreUrl(b.dataset.storeName, b.dataset.id);
-        const url = links[0]?.link || fallbackUrl;
-        if (url) window.open(url, '_blank', 'noopener,noreferrer');
-        else toast.error('Sem website registado para esta loja.');
-      } catch {
-        const fallbackUrl = this.getFallbackStoreUrl(b.dataset.storeName, b.dataset.id);
-        if (fallbackUrl) { window.open(fallbackUrl, '_blank', 'noopener,noreferrer'); return; }
-        toast.error('Não foi possível obter o link da loja.');
-      }
-    }));
+          <section class="detail-offers" aria-labelledby="titulo-ofertas">
+            <h2 id="titulo-ofertas">${titulo}</h2>
+            ${texto ? `<p class="detail-offers__text">${escapeHtml(texto)}</p>` : ''}
+            ${aviso ? `<p class="notice"><span class="icon">${clock}</span>${aviso}</p>` : ''}
+            ${destaque.length ? `<ol class="offers">${destaque.map((o) => this._ofertaHTML(o)).join('')}</ol>` : ''}
+            ${temRecomendada ? this._criteriosHTML() : ''}
+            ${ofertas.length > destaque.length ? this._todasHTML(ofertas) : ''}
+          </section>
+        </div>
 
-    this.container.querySelectorAll('.btn-add').forEach(b => b.addEventListener('click', async () => {
-      (await import('./ShoppingListPage.js')).openAddToListModal(b.dataset.id, b.dataset.name);
-    }));
+        ${descricao ? `
+          <section class="detail-extra">
+            <h2>Sobre o produto</h2>
+            <p class="detail-extra__text">${escapeHtml(descricao)}</p>
+          </section>` : ''}
 
-    this.container.querySelector('#price-alert-form')?.addEventListener('submit', async e => {
+        <div class="detail-extras">
+          <section class="detail-extra price-history">
+            <h2>Evolução do preço</h2>
+            ${PriceSparkline({ pontos })}
+          </section>
+          <section class="detail-extra">
+            <h2>Alerta de preço</h2>
+            ${auth.isAuthenticated() ? `
+              <form id="price-alert-form" class="price-alert-form">
+                <label for="preco-alvo">Avisa-me quando custar menos de</label>
+                <div>
+                  <span class="price-alert-form__field">
+                    <input id="preco-alvo" name="preco_alvo" type="number" inputmode="decimal" min="1" step="0.01" required>
+                    <span aria-hidden="true">Kz</span>
+                  </span>
+                  <button class="btn btn--outline">Criar alerta</button>
+                </div>
+              </form>`
+              : '<p><a href="#/login">Entra na tua conta</a> para receberes um aviso quando o preço baixar.</p>'}
+          </section>
+        </div>
+      </main>`;
+
+    this._bind(produto);
+  }
+
+  /** Ligação à página do produto na loja; sem URL seguro, ao perfil da loja. */
+  _ligacaoHTML(o, classe) {
+    const url = safeUrl(o.produto_url);
+    const loja = escapeHtml(o.loja_nome);
+    return url
+      ? `<a class="${classe}" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer"
+            aria-label="Ver na loja ${loja} (abre noutro separador)">Ver na loja<span class="icon">${external}</span></a>`
+      : `<a class="${classe}" href="#/loja?id=${Number(o.id_loja)}" aria-label="Contactos da loja ${loja}">Ver contactos</a>`;
+  }
+
+  /** Oferta em destaque. Fora do top 3 não há `motivos`: mostra a data. */
+  _ofertaHTML(o) {
+    const motivos = o.motivos || [`Preço de ${formatDate(o.data_atualizacao)}`];
+    return `
+      <li class="offer ${o.recomendada ? 'offer--recommended' : ''}">
+        ${o.recomendada ? `<p class="offer__tag"><span class="icon">${check}</span>Recomendada</p>` : ''}
+        <div class="offer__store">
+          <a href="#/loja?id=${Number(o.id_loja)}">${escapeHtml(o.loja_nome)}</a>
+          ${o.cor ? `<span>Cor: ${escapeHtml(o.cor)}</span>` : ''}
+        </div>
+        <strong class="offer__price">${formatPrice(o.preco)}</strong>
+        <ul class="offer__reasons">${motivos.map((m) => `<li>${escapeHtml(m)}</li>`).join('')}</ul>
+        ${this._ligacaoHTML(o, `btn offer__go ${o.recomendada ? 'btn--primary' : 'btn--outline'}`)}
+      </li>`;
+  }
+
+  /** Critérios e pesos de src/services/recomendacao.js. */
+  _criteriosHTML() {
+    return `
+      <details class="disclosure">
+        <summary>Como escolhemos<span class="icon">${chevronDown}</span></summary>
+        <p>Só entram ofertas em stock, com preço actualizado nas últimas 48 horas. Das 3 mais baratas, recomendamos a que soma mais pontos:</p>
+        <ul class="criteria">
+          <li><strong>Preço</strong> 60%</li>
+          <li><strong>Avaliação da loja</strong> 15%, com 3 ou mais avaliações</li>
+          <li><strong>Actualidade do preço</strong> 15%</li>
+          <li><strong>Proximidade</strong> 10%, se a loja for no município do teu perfil</li>
+        </ul>
+        <p>Um critério só conta se houver dados de pelo menos duas lojas. Quando não conta, os outros pesam mais.</p>
+      </details>`;
+  }
+
+  /** Todas as ofertas, incluindo esgotadas e antigas, por ordem de preço. */
+  _todasHTML(ofertas) {
+    return `
+      <details class="disclosure">
+        <summary>Ver todas as ofertas (${ofertas.length})<span class="icon">${chevronDown}</span></summary>
+        <ul class="all-offers">
+          ${ofertas.map((o) => `
+            <li class="${o.disponivel ? '' : 'is-soldout'}">
+              <span class="all-offers__store">${escapeHtml(o.loja_nome)}
+                <small>${o.disponivel ? '' : 'Esgotado · '}${o.data_atualizacao ? `Preço de ${formatDate(o.data_atualizacao)}` : ''}</small>
+              </span>
+              <strong>${formatPrice(o.preco)}</strong>
+              ${this._ligacaoHTML(o, 'all-offers__go')}
+            </li>`).join('')}
+        </ul>
+      </details>`;
+  }
+
+  _bind(produto) {
+    const accoes = this.container.querySelector('.detail-product__actions');
+    createFavoriteButton(produto.id, produto.nome).then((btn) => accoes.append(btn));
+
+    this.container.querySelector('#btn-add-list').addEventListener('click', async () => {
+      (await import('./ShoppingListPage.js')).openAddToListModal(produto.id, produto.nome);
+    });
+
+    this.container.querySelector('#price-alert-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
         await api.post('/price-alerts', {

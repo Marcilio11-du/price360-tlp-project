@@ -49,7 +49,7 @@
   justify-content: center;
   border-radius: 20px;
   background: linear-gradient(135deg, var(--color-accent-light) 0%, var(--color-accent-dark) 100%);
-  color: #ffffff;
+  color: var(--color-on-accent);
   font-family: var(--font-family-heading);
   font-size: var(--font-size-2xl);
   font-weight: 800;
@@ -154,7 +154,7 @@
 }
 
 .store-reviews__stars {
-  color: var(--color-accent);
+  color: var(--color-accent-dark);
   font-size: var(--font-size-lg);
   letter-spacing: 2px;
 }
@@ -237,12 +237,12 @@
 }
 
 .store-review__stars {
-  color: var(--color-accent);
+  color: var(--color-accent-dark);
   letter-spacing: 1px;
 }
 
 .store-review time {
-  color: var(--color-gray-500);
+  color: var(--color-gray-600);
   font-size: var(--font-size-xs);
   margin-left: auto;
 }
@@ -250,7 +250,7 @@
 .store-review__delete {
   background: none;
   border: none;
-  color: var(--color-gray-500);
+  color: var(--color-gray-600);
   cursor: pointer;
   font-size: var(--font-size-sm);
 }

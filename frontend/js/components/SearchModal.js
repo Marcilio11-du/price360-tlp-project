@@ -1,205 +1,167 @@
 /**
  * @file components/SearchModal.js
- * @description Modal de pesquisa global (Xé Preço). Abre sobre a navbar,
- * mostra sugestões em tempo real enquanto o utilizador digita e permite
- * navegar por teclado (↑ ↓ Enter Esc). Enter sem selecção → /produtos?q=.
+ * @description Pesquisa global. Sugere produtos com preço e número de lojas
+ * enquanto se escreve; setas, Enter e Esc funcionam a partir do campo.
+ * Enter sem sugestão escolhida abre a lista completa de resultados.
  */
 
 import { api } from '../api.js';
 import { router } from '../router.js';
-import { toast } from './Toast.js';
-import { formatPrice, debounce, truncate, productImgHtml } from '../utils.js';
+import { search, x } from './icons.js';
+import { debounce, escapeHtml, formatPrice, plural, productImgHtml } from '../utils.js';
 
 const CLOSE_DURATION = 260;
 const MIN_CHARS = 2;
-const MAX_SUGGESTIONS = 8;
+const MAX_SUGGESTIONS = 6;
 
-let root = null;
 let overlay = null;
 let input = null;
 let resultsEl = null;
-let items = [];
 let selectedIndex = -1;
 let abortController = null;
+let previousFocus = null;
 
-const getRoot = () => {
-  if (!root) root = document.getElementById('modal-root');
-  return root;
+const opcoes = () => [...resultsEl.querySelectorAll('[role="option"]')];
+const resultadosUrl = () => `/produtos?q=${encodeURIComponent(input.value.trim())}`;
+
+const linhaHtml = (p, i) => `
+  <a class="search-modal__item" role="option" id="sugestao-${i}" tabindex="-1" href="#/produto?id=${Number(p.id)}">
+    <span class="search-modal__thumb">${productImgHtml(p.imagem, '')}</span>
+    <span class="search-modal__info">
+      <span class="search-modal__name">${escapeHtml(p.nome)}</span>
+      <span class="search-modal__meta">${p.disponivel
+        ? `<strong>${formatPrice(p.preco_min)}</strong> · ${plural(p.total_lojas, 'loja')}`
+        : 'Indisponível'}</span>
+    </span>
+  </a>`;
+
+const mensagem = (html) => {
+  selectedIndex = -1;
+  input.removeAttribute('aria-activedescendant');
+  resultsEl.innerHTML = html ? `<p class="search-modal__message" role="status">${html}</p>` : '';
 };
 
-const resultRow = (sp, index) => {
-  const preco = Number.isFinite(Number(sp.preco_min)) ? Number(sp.preco_min) : null;
-  const lojas = Number(sp.total_lojas) || 0;
-  return `
-    <button type="button" class="search-modal__item ${index === selectedIndex ? 'is-selected' : ''}"
-            data-index="${index}" data-id="${sp.id}">
-      <span class="search-modal__thumb">${productImgHtml(sp.imagem, sp.nome)}</span>
-      <span class="search-modal__info">
-        <span class="search-modal__name">${truncate(sp.nome || 'Produto', 58)}</span>
-        <span class="search-modal__meta">
-          ${preco !== null ? `<strong>${formatPrice(preco)}</strong>` : '<em>Preço indisponível</em>'}
-          <span class="search-modal__dot">•</span>
-          ${lojas} loja${lojas !== 1 ? 's' : ''}
-        </span>
-      </span>
-      <svg class="search-modal__arrow" width="16" height="16" viewBox="0 0 24 24" fill="none"
-           stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-        <path d="m9 18 6-6-6-6"/>
-      </svg>
-    </button>`;
-};
-
-const renderResults = () => {
-  if (!resultsEl) return;
-
-  if (!items.length) {
-    const q = input?.value.trim() || '';
-    resultsEl.innerHTML =
-      q.length >= MIN_CHARS
-        ? `<div class="search-modal__empty">Nenhum produto encontrado para <strong>“${truncate(q, 30)}”</strong>.</div>`
-        : `<div class="search-modal__empty search-modal__empty--hint">
-             <span class="search-modal__hint-icon">⌕</span>
-             Escreve o nome de um produto — ex.: <em>iPhone</em>, <em>arroz</em>, <em>ventilador</em>…
-           </div>`;
+const renderResults = (produtos, total) => {
+  if (!produtos.length) {
+    mensagem(`Nenhum produto encontrado para “${escapeHtml(input.value.trim())}”.`);
     return;
   }
-
-  resultsEl.innerHTML =
-    items.map((sp, i) => resultRow(sp, i)).join('') +
-    `
-    <a href="#/produtos?q=${encodeURIComponent(input.value.trim())}"
-       class="search-modal__all ${selectedIndex === items.length ? 'is-selected' : ''}"
-       data-index="${items.length}">
-      Ver todos os resultados
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
-           stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-        <path d="M5 12h14m-6-6 6 6-6 6"/>
-      </svg>
-    </a>`;
+  mensagem('');
+  resultsEl.innerHTML = `
+    <div role="listbox" aria-label="Sugestões">
+      ${produtos.map(linhaHtml).join('')}
+      <a class="search-modal__all" role="option" id="sugestao-todos" tabindex="-1" href="${escapeHtml(`#${resultadosUrl()}`)}">
+        ${total > produtos.length ? `Ver os ${total} resultados` : 'Abrir na lista de produtos'}
+      </a>
+    </div>`;
 };
 
 const setSelected = (index) => {
-  if (!resultsEl) return;
-  const total = items.length + 1; // + link "ver todos"
-  if (total === 0) return;
-  selectedIndex = ((index % total) + total) % total;
-  resultsEl.querySelectorAll('.search-modal__item, .search-modal__all').forEach((el) => {
-    el.classList.toggle('is-selected', Number(el.dataset.index) === selectedIndex);
+  const els = opcoes();
+  if (!els.length) return;
+  selectedIndex = (index + els.length) % els.length;
+  els.forEach((el, i) => {
+    el.classList.toggle('is-selected', i === selectedIndex);
+    el.setAttribute('aria-selected', String(i === selectedIndex));
   });
-  const selected = resultsEl.querySelector('.is-selected');
-  selected?.scrollIntoView({ block: 'nearest' });
-};
-
-const go = (index) => {
-  close();
-  if (index >= 0 && index < items.length) {
-    router.navigate(`/produto?id=${items[index].id}`);
-  } else {
-    router.navigate(`/produtos?q=${encodeURIComponent(input?.value.trim() || '')}`);
-  }
+  input.setAttribute('aria-activedescendant', els[selectedIndex].id);
+  els[selectedIndex].scrollIntoView({ block: 'nearest' });
 };
 
 const fetchSuggestions = async () => {
-  const q = input?.value.trim() || '';
+  if (!overlay) return;
+  abortController?.abort();
+  const q = input.value.trim();
   if (q.length < MIN_CHARS) {
-    items = [];
-    renderResults();
+    mensagem('');
     return;
   }
 
-  abortController?.abort();
-  abortController = new AbortController();
-
-  resultsEl.innerHTML = `<div class="search-modal__loading"><span class="spinner"></span>A procurar…</div>`;
-
+  const pedido = (abortController = new AbortController());
+  if (!opcoes().length) mensagem('A procurar…');
   try {
+    // Primeiro os que se podem comparar em mais lojas; os esgotados ficam no fim
     const res = await api.get(
-      `/store-products/grouped?q=${encodeURIComponent(q)}`,
-      { signal: abortController.signal },
+      `/store-products/grouped?q=${encodeURIComponent(q)}&ordem=lojas&limit=${MAX_SUGGESTIONS}`,
+      { signal: pedido.signal },
     );
-    // Só sugere produtos efectivamente compráveis
-    items = (res.data || [])
-      .filter((sp) => Number(sp.total_lojas) > 0 && Number(sp.preco_min) > 0)
-      .slice(0, MAX_SUGGESTIONS);
-    selectedIndex = -1;
-    renderResults();
-  } catch (error) {
-    if (error.name === 'AbortError') return;
-    items = [];
-    renderResults();
-    toast.error('Não foi possível procurar agora.');
+    if (overlay && !pedido.signal.aborted) renderResults(res.data || [], res.paginacao.total);
+  } catch {
+    if (overlay && !pedido.signal.aborted) mensagem('Não foi possível procurar agora. Tenta de novo.');
   }
 };
 
 const onKeyDown = (e) => {
-  if (e.key === 'Escape') {
-    close();
-    return;
-  }
-  const total = items.length + 1;
-  if (!total) return;
+  if (e.key === 'Escape') close();
   if (e.key === 'ArrowDown') { e.preventDefault(); setSelected(selectedIndex + 1); }
-  if (e.key === 'ArrowUp')   { e.preventDefault(); setSelected(selectedIndex - 1); }
-  if (e.key === 'Enter')     { e.preventDefault(); go(selectedIndex); }
+  if (e.key === 'ArrowUp') { e.preventDefault(); setSelected(selectedIndex < 0 ? -1 : selectedIndex - 1); }
+  if (e.key === 'Tab') {
+    // O foco fica dentro da janela: campo e botão de fechar
+    e.preventDefault();
+    const fechar = overlay.querySelector('.search-modal__close');
+    (document.activeElement === input ? fechar : input).focus();
+  }
 };
 
-export function openSearchModal(initialQuery = '') {
-  const mount = getRoot();
-  if (!mount) return;
+export function openSearchModal() {
+  const mount = document.getElementById('modal-root');
+  if (!mount || overlay) return;
+  previousFocus = document.activeElement;
 
   mount.innerHTML = `
-    <div class="modal-overlay search-overlay" id="search-overlay">
-      <div class="search-modal" role="dialog" aria-label="Pesquisar produtos">
-        <div class="search-modal__bar">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-               stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-            <circle cx="11" cy="11" r="8"/>
-            <path d="m21 21-4.35-4.35"/>
-          </svg>
-          <input type="text" id="search-modal-input" class="search-modal__input"
-                 placeholder="Que produto procuras hoje?" autocomplete="off" spellcheck="false"/>
-          <kbd class="search-modal__esc">Esc</kbd>
-        </div>
-        <div class="search-modal__results" id="search-modal-results"></div>
-        <div class="search-modal__footer">↑↓ para navegar · Enter para abrir</div>
+    <div class="modal-overlay search-overlay">
+      <div class="search-modal" role="dialog" aria-modal="true" aria-label="Pesquisar produtos">
+        <form class="search-modal__bar" role="search">
+          <span class="icon">${search}</span>
+          <input type="search" class="search-modal__input" enterkeyhint="search"
+                 role="combobox" aria-expanded="true" aria-controls="search-results" aria-autocomplete="list"
+                 aria-label="Nome do produto" placeholder="Nome, marca ou modelo"
+                 autocomplete="off" autocapitalize="off" spellcheck="false">
+          <button type="button" class="search-modal__close" aria-label="Fechar pesquisa"><span class="icon">${x}</span></button>
+        </form>
+        <div class="search-modal__results" id="search-results"></div>
       </div>
     </div>`;
 
-  overlay = mount.querySelector('#search-overlay');
-  input = mount.querySelector('#search-modal-input');
-  resultsEl = mount.querySelector('#search-modal-results');
-  items = [];
+  overlay = mount.querySelector('.search-overlay');
+  input = mount.querySelector('.search-modal__input');
+  resultsEl = mount.querySelector('.search-modal__results');
   selectedIndex = -1;
 
   overlay.getBoundingClientRect(); // flush → transição de entrada
   overlay.classList.add('modal--open');
 
-  const debouncedFetch = debounce(fetchSuggestions, 250);
-  input.addEventListener('input', debouncedFetch);
-  document.addEventListener('keydown', onKeyDown);
-  resultsEl.addEventListener('click', (e) => {
-    const row = e.target.closest('[data-index]');
-    if (row) go(Number(row.dataset.index));
+  input.addEventListener('input', debounce(fetchSuggestions, 250));
+  overlay.querySelector('form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const escolhida = opcoes()[selectedIndex];
+    if (!escolhida && !input.value.trim()) return;
+    const destino = escolhida ? escolhida.getAttribute('href').slice(1) : resultadosUrl();
+    close();
+    router.navigate(destino);
   });
+  resultsEl.addEventListener('click', (e) => {
+    if (e.target.closest('a')) close();
+  });
+  overlay.querySelector('.search-modal__close').addEventListener('click', close);
   overlay.addEventListener('mousedown', (e) => {
     if (e.target === e.currentTarget) close();
   });
+  document.addEventListener('keydown', onKeyDown);
+  window.addEventListener('hashchange', close);
 
-  if (initialQuery) input.value = initialQuery;
-  renderResults();
-  requestAnimationFrame(() => input.focus());
+  input.focus();
 }
 
 export function close() {
-  abortController?.abort();
-  abortController = null;
-  document.removeEventListener('keydown', onKeyDown);
   if (!overlay) return;
+  abortController?.abort();
+  document.removeEventListener('keydown', onKeyDown);
+  window.removeEventListener('hashchange', close);
   const el = overlay;
   overlay = null;
   el.classList.remove('modal--open');
   el.classList.add('modal--closing');
-  setTimeout(() => {
-    el.remove();
-  }, CLOSE_DURATION);
+  setTimeout(() => el.remove(), CLOSE_DURATION);
+  previousFocus?.focus?.({ preventScroll: true });
 }

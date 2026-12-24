@@ -30,19 +30,7 @@ const ANIMATION_CLASSES = [
  * editar página a página.
  */
 const AUTO_ANIMATE_SELECTORS = [
-  ['.section-header', 'animate-fade'],
-  ['.products-section__header', 'animate-fade'],
-  ['.about-section__header', 'animate-fade'],
-  ['.products-page__header', 'animate-fade'],
-  ['.categories-grid > *', 'animate-scale'],
-  ['.products-grid > *', 'animate-scroll'],
-  ['.products-page__grid > *', 'animate-scroll'],
-  ['.detail-stats > *', 'animate-scale'],
-  ['.offers .offer', 'animate-scroll'],
-  ['.list-card', 'animate-scroll'],
-  ['.about-stats > *', 'animate-scroll'],
-  ['.about-steps > *', 'animate-scroll'],
-  ['.footer__inner > *', 'animate-fade']
+  ['.list-card', 'animate-scroll']
 ];
 
 /** Zonas onde NUNCA deve haver auto-animação (feedback, overlays, skeletons) */

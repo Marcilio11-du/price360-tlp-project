@@ -8,14 +8,14 @@
 /* ─────────────────────────────────────────────────────────────────────────── */
 
 :root {
-  --profile-accent-blue: #ff5a36;
-  --profile-accent-blue-dark: #e1451f;
-  --profile-border-color: #f0e7df;
-  --profile-bg-light: #fffaf6;
-  --profile-surface: #ffffff;
-  --profile-text-primary: #211a17;
-  --profile-text-secondary: #6f625d;
-  --profile-danger: #ed4956;
+  --profile-accent-blue: var(--color-accent);
+  --profile-accent-blue-dark: var(--color-accent-dark);
+  --profile-border-color: var(--color-border);
+  --profile-bg-light: var(--color-bg-light);
+  --profile-surface: var(--color-surface);
+  --profile-text-primary: var(--color-text-on-light);
+  --profile-text-secondary: var(--color-text-muted);
+  --profile-danger: var(--color-danger);
 }
 
 /* ─────────────────────────────────────────────────────────────────────────── */
@@ -25,7 +25,7 @@
 .profile-page {
   width: 100%;
   min-height: 100vh;
-  background: linear-gradient(180deg, #fffaf6 0%, #fff 55%);
+  background: linear-gradient(180deg, var(--color-bg-light) 0%, var(--color-surface) 55%);
   padding: 3rem 0 4rem;
 }
 
@@ -96,7 +96,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #fff4ee 0%, #ffe9dd 100%);
+  background: linear-gradient(135deg, var(--color-surface-2) 0%, var(--color-border) 100%);
   box-shadow: 0 18px 35px rgba(255, 90, 54, 0.12);
   position: relative;
   flex-shrink: 0;
@@ -202,7 +202,7 @@
   font-size: 0.95rem;
   color: var(--profile-text-primary);
   line-height: 1.5;
-  background: #fff3ee;
+  background: var(--color-surface-2);
   border: 1px solid rgba(255, 90, 54, 0.12);
   border-radius: 999px;
   display: inline-flex;
@@ -223,7 +223,7 @@
   gap: 0.25rem;
   padding: 0.9rem 1.1rem;
   border-radius: 16px;
-  background: linear-gradient(135deg, #fff5f1 0%, #fff 100%);
+  background: linear-gradient(135deg, var(--color-surface-2) 0%, var(--color-surface) 100%);
   border: 1px solid rgba(255, 90, 54, 0.12);
 }
 
@@ -346,7 +346,7 @@
   font-weight: 600;
   color: var(--profile-text-primary);
   margin-bottom: 1.5rem;
-  border-bottom: 2px solid #10b981;
+  border-bottom: 2px solid var(--color-savings-dark);
   padding-bottom: 1rem;
 }
 

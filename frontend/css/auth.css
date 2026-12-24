@@ -13,7 +13,7 @@
     135deg,
     var(--color-accent-dark) 0%,
     var(--color-accent)      50%,
-    #FFD9A8                   100%
+    var(--color-accent-light)                   100%
   );
   padding: var(--space-8) var(--space-4);
   position: relative;
@@ -48,7 +48,7 @@
 
 /* ─── 2. Auth Card ──────────────────────────────────────────── */
 .auth-card {
-  background-color: #ffffff;
+  background-color: var(--color-surface);
   border-radius: var(--radius-lg);
   padding: var(--space-8);
   width: 100%;
@@ -81,8 +81,8 @@
   margin-top: var(--space-2);
 }
 
-.auth-card__logo-text .logo-price { color: var(--color-accent); }
-.auth-card__logo-text .logo-360   { color: var(--color-accent); }
+.auth-card__logo-text .logo-price { color: var(--color-accent-dark); }
+.auth-card__logo-text .logo-360   { color: var(--color-accent-dark); }
 
 
 /* ─── 4. Título ─────────────────────────────────────────────── */
@@ -96,7 +96,7 @@
 }
 
 .auth-card__title span {
-  color: var(--color-accent);
+  color: var(--color-accent-dark);
 }
 
 
@@ -124,7 +124,7 @@
   left: 0.875rem;
   top: 50%;
   transform: translateY(-50%);
-  color: var(--color-gray-400);
+  color: var(--color-gray-600);
   width: 18px;
   height: 18px;
   pointer-events: none;
@@ -137,7 +137,7 @@
 
 .form-field input:focus + .form-field__icon,
 .form-field:focus-within .form-field__icon {
-  color: var(--color-accent);
+  color: var(--color-accent-dark);
 }
 
 /* Toggle visibilidade da password */
@@ -149,7 +149,7 @@
   background: transparent;
   border: none;
   cursor: pointer;
-  color: var(--color-gray-400);
+  color: var(--color-gray-600);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -176,7 +176,7 @@
   font-size: var(--font-size-base);
   font-weight: 700;
   background-color: var(--color-accent);
-  color: #ffffff;
+  color: var(--color-on-accent);
   border: none;
   border-radius: var(--radius-full);
   cursor: pointer;
@@ -211,7 +211,7 @@
 }
 
 .auth-card__footer a {
-  color: var(--color-accent);
+  color: var(--color-accent-dark);
   font-weight: 600;
   text-decoration: none;
   transition: text-decoration var(--transition);
@@ -230,7 +230,7 @@
 
 .auth-form__forgot a {
   font-size: var(--font-size-xs);
-  color: var(--color-accent);
+  color: var(--color-accent-dark);
   text-decoration: none;
   font-weight: 500;
   transition: text-decoration var(--transition);
@@ -247,7 +247,7 @@
   align-items: center;
   gap: var(--space-3);
   text-align: center;
-  color: var(--color-gray-400);
+  color: var(--color-gray-600);
   font-size: var(--font-size-sm);
   margin: var(--space-2) 0;
 }
@@ -277,7 +277,7 @@
   padding: 0.65rem 1rem;
   border: 1.5px solid var(--color-gray-200);
   border-radius: var(--radius-full);
-  background-color: #ffffff;
+  background-color: var(--color-surface);
   color: var(--color-gray-800);
   font-size: var(--font-size-sm);
   font-weight: 600;
@@ -324,7 +324,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  color: var(--color-gray-500);
+  color: var(--color-gray-600);
   font-size: var(--font-size-xs);
   text-transform: uppercase;
   letter-spacing: .08em;

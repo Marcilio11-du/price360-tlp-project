@@ -1,131 +1,352 @@
-.product-detail { padding-top: 7rem; padding-bottom: 4rem; }
-.product-detail > a { display:inline-block; margin-bottom:1.25rem; color:var(--color-text-on-light-muted); }
+/* =============================================================
+   product-detail.css — Comparação de um produto | Xé Preço
+   ============================================================= */
 
-/* ─── Hero: imagem + info ──────────────────────────────────────────────── */
-.detail-hero {
-  display:grid;
-  grid-template-columns:minmax(260px, 420px) 1fr;
-  gap:2rem;
-  align-items:start;
-  background:var(--color-bg-light-elevated);
-  border-radius:var(--radius-lg);
-  box-shadow:var(--shadow-md);
-  padding:1.75rem;
-  margin-bottom:2rem;
-}
-.detail-hero__image {
-  margin:0;
-  border-radius:var(--radius-md);
-  overflow:hidden;
-  background:#eef1f5;
-  aspect-ratio:1 / 1;
-}
-.detail-hero__img { width:100%; height:100%; object-fit:contain; display:block; }
-.detail-hero__info { min-width:0; }
-.detail-hero__info h1 { font-family:var(--font-family-heading); font-size:var(--font-size-3xl); margin:.35rem 0 .5rem; }
-.detail-hero__info > p:first-child {
-  font-size:.8rem;
-  font-weight:700;
-  text-transform:uppercase;
-  letter-spacing:.06em;
-  color:#16a34a;
-  margin:0;
-}
-.detail-hero__desc { color:var(--color-text-on-light-muted); margin-top:.75rem; line-height:1.6; }
-.detail-hero__stats {
-  display:grid;
-  grid-template-columns:repeat(3, auto);
-  justify-content:start;
-  gap:1.5rem;
-  margin-top:1.25rem;
-  padding-top:1.25rem;
-  border-top:1px solid rgba(15,23,42,.08);
-}
-.detail-hero__stats small { display:block; color:var(--color-text-on-light-muted); font-size:.78rem; }
-.detail-hero__stats strong { font-size:1.15rem; }
+.product-detail { padding-bottom: var(--space-16); }
 
-/* ─── Ofertas ──────────────────────────────────────────────────────────── */
-.offers { display:grid; gap:.75rem; margin:1rem 0 2rem; }
-.offer { display:flex; align-items:center; justify-content:space-between; gap:1rem; position:relative; background:var(--color-bg-light-elevated); border-radius:var(--radius-lg); box-shadow:var(--shadow-md); padding:1.25rem; }
-.offer--best { border:2px solid var(--color-savings); background:linear-gradient(135deg, rgba(34,197,94,.06), rgba(34,197,94,0) 55%), var(--color-bg-light-elevated); }
-.offer__store { display:flex; align-items:center; gap:.9rem; min-width:0; }
-.offer__store-link { color:inherit; text-decoration:none; }
-.offer__store-link:hover strong { color:var(--color-accent-dark); text-decoration:underline; }
-.offer__thumb {
-  margin:0;
-  width:64px;
-  height:64px;
-  flex-shrink:0;
-  border-radius:var(--radius-sm);
-  background:#eef1f5;
-  overflow:hidden;
-}
-.offer__thumb-img { width:100%; height:100%; object-fit:contain; display:block; }
-
-/* ─── Badge "Melhor Preço" ─────────────────────────────────────────────── */
-.best-price-badge {
-  display:inline-flex;
-  align-items:center;
-  gap:.3rem;
-  border-radius:var(--radius-full);
-  padding:.32rem .8rem .32rem .6rem;
-  font-size:.72rem;
-  font-weight:800;
-  letter-spacing:.04em;
-  text-transform:uppercase;
-  color:#fff !important;
-  background:linear-gradient(120deg, #16a34a, #22c55e 55%, #4ade80);
-  box-shadow:0 4px 14px rgba(34,197,94,.35), inset 0 1px 0 rgba(255,255,255,.25);
-  position:relative;
-  overflow:hidden;
-}
-.best-price-badge svg { width:12px; height:12px; fill:rgba(255,255,255,.9); stroke:none; flex-shrink:0; }
-/* Brilho que atravessa o badge */
-.best-price-badge::after {
-  content:'';
-  position:absolute;
-  top:-40%;
-  left:-70%;
-  width:45%;
-  height:180%;
-  background:linear-gradient(105deg, transparent, rgba(255,255,255,.55), transparent);
-  transform:rotate(18deg);
-  animation:badge-shine 3.2s ease-in-out infinite;
-}
-@keyframes badge-shine {
-  0%, 55% { left:-70%; }
-  75%, 100% { left:130%; }
+.detail-top {
+  display: grid;
+  grid-template-columns: minmax(260px, 380px) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-12);
+  padding-top: var(--space-4);
 }
 
-/* Cartão da melhor oferta ganha coroa discreta */
-.offer--best::before {
-  content:'★';
-  position:absolute;
-  top:-9px;
-  left:14px;
-  font-size:.72rem;
-  line-height:1;
-  color:#16a34a;
-  background:#fff;
-  border-radius:999px;
-  padding:2px 5px;
-  box-shadow:0 2px 6px rgba(22,163,74,.35);
+/* ── Produto ───────────────────────────────────────────────── */
+.detail-product { min-width: 0; }
+
+.detail-product__media {
+  aspect-ratio: 5 / 4;
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
 }
 
-.status-pill { display:inline-flex; align-items:center; justify-content:center; border-radius:var(--radius-full); padding:.24rem .7rem; font-size:.74rem; font-weight:800; letter-spacing:.02em; }
-.status-pill { background:rgba(15, 23, 42, 0.06); color:var(--color-text-on-light); border:1px solid rgba(15, 23, 42, 0.08); }
-.offer__price-zone { display:flex; align-items:center; gap:.65rem; }
-.offer__price-zone strong { font-size:1.05rem; }
-@media (prefers-reduced-motion: reduce) { .best-price-badge::after { animation:none; } }
-.price-sparkline { width:100%; height:140px; margin-top:1rem; }
-.price-alert-form { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-top:2rem; }
-.price-alert-form input { padding:.65rem; border-radius:var(--radius-sm); border:1px solid #ddd; }
-@media (max-width:900px) {
-  .detail-hero { grid-template-columns:1fr; }
-  .detail-hero__image { max-width:340px; }
+.detail-product__media img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
-@media (max-width:700px) {
-  .offer, .price-alert-form { align-items:flex-start; flex-direction:column; }
-  .offer__price-zone { flex-wrap:wrap; }
-  .detail-hero__stats { grid-template-columns:1fr; gap:.75rem; }
+
+.detail-product__category {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-accent-dark);
+  text-underline-offset: 3px;
+}
+
+.detail-product h1 {
+  font-size: clamp(1.25rem, 2.4vw, 1.625rem);
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.detail-product__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.detail-product__actions .btn { font-size: var(--font-size-sm); }
+
+/* ── Ofertas em destaque ───────────────────────────────────── */
+.detail-offers h2 {
+  margin-bottom: var(--space-4);
+  font-size: 1.375rem;
+  font-weight: 700;
+}
+
+.detail-offers__text { max-width: 60ch; }
+.detail-offers .notice { margin-bottom: var(--space-3); }
+
+.offers {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.offer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "tag tag tag"
+    "loja preco ligacao"
+    "motivos preco ligacao";
+  align-items: center;
+  gap: 2px var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.offer--recommended {
+  border: 2px solid var(--color-accent);
+  padding-block: var(--space-5);
+}
+
+.offer__tag {
+  grid-area: tag;
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  margin-bottom: var(--space-2);
+  padding: 3px 12px 3px 9px;
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.offer__store {
+  grid-area: loja;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+  min-width: 0;
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+.offer__store a {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: var(--color-text-on-light);
+  text-decoration: none;
+}
+
+.offer__store a:hover { text-decoration: underline; }
+
+.offer__price {
+  grid-area: preco;
+  font-size: 1.25rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.offer--recommended .offer__price { font-size: 1.625rem; }
+
+.offer__reasons {
+  grid-area: motivos;
+  align-self: start;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.offer--recommended .offer__reasons li:first-child {
+  font-weight: 600;
+  color: var(--color-text-on-light);
+}
+
+.offer__go { grid-area: ligacao; }
+
+/* ── Critérios e lista completa ────────────────────────────── */
+.detail-offers .disclosure {
+  max-width: 100%;
+  font-size: 0.875rem;
+}
+
+.detail-offers .disclosure > p { max-width: 65ch; }
+
+.criteria {
+  margin: var(--space-2) 0;
+  padding-left: var(--space-5);
+  list-style: disc;
+}
+
+.all-offers {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.all-offers li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+}
+
+.all-offers li + li { border-top: 1px solid var(--color-border); }
+
+.all-offers__store {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.all-offers__store small {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+.all-offers strong {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.all-offers .is-soldout strong {
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
+.all-offers__go {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-weight: 700;
+  color: var(--color-accent-dark);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+/* ── Depois da decisão: histórico, alerta e descrição ──────── */
+.detail-extras {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12);
+  margin-top: var(--space-12);
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--color-border);
+}
+
+.detail-extra h2 {
+  margin-bottom: var(--space-3);
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.detail-extra {
+  font-size: 0.9375rem;
+  color: var(--color-text-muted);
+}
+
+.detail-extra h2 { color: var(--color-text-on-light); }
+.detail-top + .detail-extra { margin-top: var(--space-8); }
+.detail-extra__text { max-width: 70ch; white-space: pre-line; overflow-wrap: anywhere; }
+
+.detail-extra p a {
+  font-weight: 700;
+  color: var(--color-accent-dark);
+}
+
+.price-sparkline {
+  width: 100%;
+  height: 72px;
+  margin-bottom: var(--space-2);
+  color: var(--color-accent-dark);
+}
+
+.price-alert-form > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.price-alert-form__field {
+  display: flex;
+  align-items: center;
+  flex: 1 1 160px;
+  gap: var(--space-2);
+  max-width: 240px;
+  padding-right: var(--space-3);
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.price-alert-form__field:focus-within {
+  outline: 3px solid var(--color-accent-dark);
+  outline-offset: 2px;
+}
+
+.price-alert-form input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--color-text-on-light);
+}
+
+@media (max-width: 960px) {
+  .detail-top {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+
+  /* Imagem pequena ao lado do nome: as ofertas ficam no primeiro ecrã */
+  .detail-product {
+    display: grid;
+    grid-template-columns: 132px minmax(0, 1fr);
+    column-gap: var(--space-5);
+    align-items: start;
+  }
+
+  .detail-product__media {
+    grid-row: 1 / 3;
+    aspect-ratio: 1;
+    padding: var(--space-2);
+  }
+
+  .detail-product__actions { margin-top: var(--space-2); }
+}
+
+@media (max-width: 640px) {
+  .detail-top { padding-top: 0; }
+
+  .detail-product {
+    grid-template-columns: 88px minmax(0, 1fr);
+    column-gap: var(--space-3);
+  }
+
+  .detail-product__media { grid-row: 1; }
+  .detail-product__actions { grid-column: 1 / -1; }
+  .detail-product h1 { font-size: 1.125rem; }
+  .detail-offers h2 { margin-bottom: var(--space-3); font-size: 1.25rem; }
+
+  .offer,
+  .offer--recommended {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "tag tag"
+      "loja preco"
+      "motivos motivos"
+      "ligacao ligacao";
+    gap: 2px var(--space-3);
+    padding: var(--space-4);
+  }
+
+  .offer--recommended .offer__price { font-size: 1.375rem; }
+  .offer__price { font-size: 1.125rem; }
+  .offer__go { margin-top: var(--space-3); }
+
+  .all-offers li {
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+  }
+
+  .all-offers__store { flex-basis: 50%; }
+
+  .detail-extras {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+    margin-top: var(--space-8);
+  }
 }

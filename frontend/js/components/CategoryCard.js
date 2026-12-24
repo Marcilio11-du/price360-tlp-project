@@ -3,6 +3,8 @@
  * @description Card de categoria com ícones SVG temáticos que correspondem ao protótipo.
  */
 
+import { escapeHtml } from '../utils.js';
+
 /** Ícones SVG para cada categoria — viewBox="0 0 24 24", estilo stroke azul */
 const ICONS = {
   /* ── Cereais / Grão / Trigo ── */
@@ -366,12 +368,11 @@ const KEYWORD_MAP = [
 
 export class CategoryCard {
   /** @param {{ id: number, nome: string }} category */
-  constructor(category, onClick) {
+  constructor(category) {
     this.category = category;
-    this.onClick = onClick;
   }
 
-  /** Retorna o SVG correcto para o nome da categoria */
+  /** Devolve o SVG correcto para o nome da categoria */
   getIcon() {
     const name = (this.category.nome || "")
       .toLowerCase()
@@ -386,14 +387,9 @@ export class CategoryCard {
 
   render() {
     return `
-      <div class="category-card animate-scroll"
-           data-id="${this.category.id}"
-           role="button"
-           tabindex="0"
-           aria-label="Filtrar por ${this.category.nome}">
-        <div class="category-card__icon">${this.getIcon()}</div>
-        <span class="category-card__name">${this.category.nome}</span>
-      </div>
-    `;
+      <a class="category-card" href="#/produtos?categoria=${Number(this.category.id)}">
+        <span class="category-card__icon" aria-hidden="true">${this.getIcon()}</span>
+        ${escapeHtml(this.category.nome)}
+      </a>`;
   }
 }

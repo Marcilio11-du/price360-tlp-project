@@ -7,7 +7,7 @@
  *   /           → HomePage
  *   /produtos   → ProductsPage
  *   /login      → LoginPage
- *   /cadastro   → RegisterPage
+ *   /produto    → ProductDetailPage
  *   /lista      → ShoppingListPage  (requer auth)
  *   /admin      → AdminDashboardPage (requer admin)
  */
@@ -22,6 +22,17 @@ const protectedRoutes = ['/lista', '/profile', '/alertas', '/favoritos'];
 
 /** Rotas que requerem role 'admin' */
 const adminRoutes = ['/admin'];
+
+const TITULO = document.title;
+
+/**
+ * Posição de scroll de cada entrada do histórico. Cada entrada recebe uma chave
+ * em `history.state`: se já a tiver, chegou-se lá com Voltar ou Avançar e a
+ * posição é reposta; se não, é uma página nova e começa no topo.
+ */
+const posicoes = new Map();
+let chaveActual = null;
+const novaChave = () => `${Date.now()}-${Math.random()}`;
 
 export const router = {
   /**
@@ -41,6 +52,20 @@ export const router = {
     const [rawPath, query = ''] = String(path || '/').split('?');
     const normalizedPath = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
     window.location.hash = `#${normalizedPath}${query ? `?${query}` : ''}`;
+  },
+
+  /**
+   * Muda o URL sem voltar a desenhar a página (filtros, "Carregar mais").
+   * @param {string}  path         - Ex: '/produtos?ordem=lojas'
+   * @param {boolean} [substituir] - true: não cria uma entrada no histórico
+   */
+  updateUrl(path, substituir = false) {
+    if (substituir) {
+      history.replaceState(history.state, '', `#${path}`);
+      return;
+    }
+    chaveActual = novaChave();
+    history.pushState({ chave: chaveActual }, '', `#${path}`);
   },
 
   /**
@@ -67,7 +92,7 @@ export const router = {
   },
 
   /**
-   * Resolve a rota actual: valida permissões, limpa #app e chama o handler.
+   * Resolve a rota actual: valida permissões, cria a vista em #app e chama o handler.
    * @returns {Promise<void>}
    */
   async resolve() {
@@ -86,22 +111,36 @@ export const router = {
     const handler = routes[path] || routes['/404'];
     if (!handler) return;
 
-    const appEl = document.getElementById('app');
-    appEl.innerHTML = ''; // limpa o conteúdo anterior
+    const vez = (this.vez = (this.vez || 0) + 1);
+    if (!history.state?.chave) history.replaceState({ chave: novaChave() }, '');
+    chaveActual = history.state.chave;
+    const posicao = posicoes.get(chaveActual) || 0;
 
-    await handler(appEl);
+    // Um elemento novo por página: os pedidos lentos da página anterior
+    // escrevem no elemento antigo, já fora do documento, e não nesta.
+    const vista = document.createElement('div');
+    vista.className = 'app-view';
+    vista.tabIndex = -1;
+    document.getElementById('app').replaceChildren(vista);
+    document.title = TITULO;
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    if (vez > 1) vista.focus({ preventScroll: true });
+
+    await handler(vista);
+    if (vez !== this.vez) return;
 
     // Re-observa elementos animados após cada render
     import('./animations.js').then(m => m.observeNewElements());
 
-    // Scroll suave para o topo
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (posicao) window.scrollTo({ top: posicao, behavior: 'instant' });
   },
 
   /**
    * Inicializa o router: regista o listener de hashchange e resolve a rota inicial.
    */
   init() {
+    history.scrollRestoration = 'manual';
+    window.addEventListener('scroll', () => posicoes.set(chaveActual, window.scrollY), { passive: true });
     window.addEventListener('hashchange', () => this.resolve());
     this.resolve();
   }

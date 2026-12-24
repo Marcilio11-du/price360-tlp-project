@@ -1,192 +1,211 @@
-import { api }               from '../api.js';
-import { auth }              from '../auth.js';
-import { router }            from '../router.js';
-import { toast }             from '../components/Toast.js';
-import { ProductCard }       from '../components/ProductCard.js';
-import { Loader }            from '../components/Loader.js';
-import { observeNewElements } from '../animations.js';
-import { CATALOG_BOOTSTRAP_NOTICE_HTML } from '../utils.js';
+/**
+ * @file pages/ProductsPage.js
+ * @description Listagem de produtos, paginada e ordenada no servidor.
+ * O estado vive todo no URL (#/produtos?q=&categoria=&ordem=&pagina=), para o
+ * botão Voltar devolver a mesma lista.
+ */
+
+import { api }              from '../api.js';
+import { router }           from '../router.js';
+import { productCardsHtml } from '../components/ProductCard.js';
 import { decorateProductCards } from '../components/FavoriteButton.js';
+import { estadoHtml, mostrarCatalogoVazio, mostrarErro } from '../components/CatalogStates.js';
+import { Loader }           from '../components/Loader.js';
+import { x }                from '../components/icons.js';
+import { escapeHtml, plural } from '../utils.js';
+
+const POR_PAGINA = 24;
+/** Máximo que a API devolve num só pedido, em páginas inteiras. */
+const PAGINAS_POR_PEDIDO = 8;
+
+/** As mesmas ordens que a API aceita (ORDENS_VALIDAS). */
+const ORDENS = [
+  ['nome', 'Nome (A–Z)'],
+  ['lojas', 'Mais lojas'],
+  ['preco-asc', 'Preço mais baixo'],
+  ['preco-desc', 'Preço mais alto'],
+  ['poupanca', 'Maior poupança'],
+];
+
+const inteiro = (valor) => (/^[1-9]\d{0,8}$/.test(valor || '') ? Number(valor) : null);
 
 export default class ProductsPage {
   constructor(container) {
-    this.container      = container;
-    this.allProducts    = [];
-    this.categories     = [];
-    this.activeCategory = null;
-    this.searchQuery    = '';
-    this.sortBy         = 'nome';
+    this.container = container;
+    this.pedido = 0;
   }
 
   async render() {
     const params = router.getQueryParams();
-    this.searchQuery    = params.q || '';
-    this.activeCategory = params.categoria ? Number(params.categoria) : null;
+    this.q = (params.q || '').trim();
+    this.categoria = inteiro(params.categoria);
+    this.ordem = ORDENS.some(([id]) => id === params.ordem) ? params.ordem : 'nome';
+    this.pagina = inteiro(params.pagina) || 1;
+    if (this.q) document.title = `${this.q} | Xé Preço`;
 
     this.container.innerHTML = `
-      <div class="products-page page-wrapper container">
-        <div class="products-page__header">
-          <h1 class="products-page__title">
-            ${this.searchQuery
-              ? `Resultados para "<em>${this.searchQuery}</em>"`
-              : 'Todos os Produtos'}
-          </h1>
-        </div>
-        <div class="products-page__filters" id="category-filters"></div>
+      <main class="products-page page-wrapper container">
+        <header class="products-page__header">
+          <h1 class="products-page__title">${this.q ? `Resultados para “${escapeHtml(this.q)}”` : 'Produtos'}</h1>
+          ${this.q ? `<a class="products-page__clear" href="${escapeHtml(`#${this._url({ q: '' })}`)}"><span class="icon">${x}</span>Limpar pesquisa</a>` : ''}
+        </header>
         <div class="products-page__toolbar">
-          <p class="products-page__count" id="products-count"></p>
-          <label class="products-page__sort">
-            Ordenar:
+          <p class="products-page__count" id="products-count" role="status"></p>
+          <label class="select-field">
+            <span>Categoria</span>
+            <select id="products-category"><option value="">Todas</option></select>
+          </label>
+          <label class="select-field">
+            <span>Ordenar por</span>
             <select id="products-sort">
-              <option value="nome">Nome (A–Z)</option>
-              <option value="preco-asc">Preço: mais baixo</option>
-              <option value="preco-desc">Preço: mais alto</option>
-              <option value="poupanca">Maior poupança</option>
-              <option value="lojas">Mais lojas</option>
+              ${ORDENS.map(([id, nome]) => `<option value="${id}" ${id === this.ordem ? 'selected' : ''}>${nome}</option>`).join('')}
             </select>
           </label>
         </div>
-        <div class="products-page__grid" id="products-grid">${Loader.renderSkeleton(8)}</div>
-      </div>
-    `;
+        <div class="products-grid" id="products-grid"></div>
+        <div class="products-page__more" id="products-more"></div>
+      </main>`;
 
-    this.container.querySelector('#products-sort')?.addEventListener('change', (e) => {
-      this.sortBy = e.target.value;
-      this.renderProducts();
+    this.grid = this.container.querySelector('#products-grid');
+    this.contagem = this.container.querySelector('#products-count');
+    this.mais = this.container.querySelector('#products-more');
+
+    this.container.querySelector('#products-category').addEventListener('change', (e) => {
+      this._filtrar({ categoria: inteiro(e.target.value) });
+    });
+    this.container.querySelector('#products-sort').addEventListener('change', (e) => {
+      this._filtrar({ ordem: e.target.value });
     });
 
-    await Promise.all([this.loadCategories(), this.loadProducts()]);
-    observeNewElements();
+    await Promise.all([this._loadCategories(), this._load()]);
   }
 
-  async loadCategories() {
+  /** Caminho da listagem com as alterações dadas; omite os valores por defeito. */
+  _url(alteracoes = {}) {
+    const { q, categoria, ordem, pagina } = {
+      q: this.q, categoria: this.categoria, ordem: this.ordem, pagina: 1, ...alteracoes,
+    };
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (categoria) params.set('categoria', categoria);
+    if (ordem !== 'nome') params.set('ordem', ordem);
+    if (pagina > 1) params.set('pagina', pagina);
+    const texto = params.toString();
+    return `/produtos${texto ? `?${texto}` : ''}`;
+  }
+
+  /** Aplica um filtro sem redesenhar a página: o foco fica no controlo usado. */
+  _filtrar(alteracoes) {
+    Object.assign(this, alteracoes, { pagina: 1 });
+    router.updateUrl(this._url());
+    if (this.q) this.container.querySelector('.products-page__clear').href = `#${this._url({ q: '' })}`;
+    this._load();
+  }
+
+  async _loadCategories() {
+    const select = this.container.querySelector('#products-category');
     try {
-      const res = await api.get('/categories');
-      this.categories = res.data || [];
-      this.renderCategoryFilters();
-    } catch { /* ignora */ }
-  }
-
-  renderCategoryFilters() {
-    const container = this.container.querySelector('#category-filters');
-    if (!container) return;
-    const chips = [
-      `<div class="filter-chip ${!this.activeCategory ? 'filter-chip--active' : ''}" data-id="">Todos</div>`,
-      ...this.categories.map(cat => `
-        <div class="filter-chip ${this.activeCategory === cat.id ? 'filter-chip--active' : ''}" data-id="${cat.id}">
-          ${cat.nome}${cat.totalProdutos != null ? ` <span class="filter-chip__count">${cat.totalProdutos}</span>` : ''}
-        </div>
-      `)
-    ].join('');
-    container.innerHTML = chips;
-    container.querySelectorAll('.filter-chip').forEach(chip => {
-      chip.addEventListener('click', () => {
-        this.activeCategory = chip.dataset.id ? Number(chip.dataset.id) : null;
-        container.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('filter-chip--active'));
-        chip.classList.add('filter-chip--active');
-        this.loadProducts();
-      });
-    });
-  }
-
-  async loadProducts() {
-    const grid = this.container.querySelector('#products-grid');
-    if (grid) grid.innerHTML = Loader.renderSkeleton(8);
-
-    try {
-      const params = new URLSearchParams();
-      if (this.searchQuery) params.set('q', this.searchQuery);
-      if (this.activeCategory) params.set('categoria', this.activeCategory);
-      const res = await api.get(`/store-products/grouped?${params}`);
-      this.allProducts = res.data || [];
-      await this.renderProducts();
+      const categorias = ((await api.get('/categories')).data || [])
+        .filter((c) => c.totalProdutos > 0 || c.id === this.categoria);
+      // Sem número ao lado do nome: com uma pesquisa activa estaria errado
+      select.insertAdjacentHTML('beforeend', categorias.map((c) =>
+        `<option value="${Number(c.id)}" ${c.id === this.categoria ? 'selected' : ''}>${escapeHtml(c.nome)}</option>`).join(''));
     } catch {
-      if (grid)
-        grid.innerHTML = `
-          <div class="products-page__empty">
-            <div class="empty-icon">!</div>
-            <p>Erro ao carregar produtos. Tenta novamente.</p>
-          </div>`;
+      select.closest('label').hidden = true;
     }
   }
 
-  async renderProducts() {
-    const grid  = this.container.querySelector('#products-grid');
-    const count = this.container.querySelector('#products-count');
-    if (!grid) return;
-
-    const filtered = this.sortProducts(this.allProducts);
-
-    if (count) {
-      count.textContent = `${filtered.length} produto${filtered.length !== 1 ? 's' : ''} encontrado${filtered.length !== 1 ? 's' : ''}`;
+  /** Pede `paginas` páginas a partir da página `inicio` (0 é a primeira). */
+  async _pedir(inicio, paginas) {
+    const produtos = [];
+    let total = 0;
+    for (let feitas = 0; feitas < paginas; feitas += PAGINAS_POR_PEDIDO) {
+      const params = new URLSearchParams({
+        ordem: this.ordem,
+        limit: Math.min(paginas - feitas, PAGINAS_POR_PEDIDO) * POR_PAGINA,
+        offset: (inicio + feitas) * POR_PAGINA,
+      });
+      if (this.q) params.set('q', this.q);
+      if (this.categoria) params.set('categoria', this.categoria);
+      const res = await api.get(`/store-products/grouped?${params}`);
+      produtos.push(...(res.data || []));
+      total = res.paginacao.total;
+      if (produtos.length + inicio * POR_PAGINA >= total) break;
     }
+    return { produtos, total };
+  }
 
-    if (filtered.length === 0) {
-      // Lista vazia SEM filtros activos pode significar que o catálogo
-      // ainda está a ser populado pelos scrapers — verifica antes de
-      // mostrar a mensagem genérica de "sem resultados".
-      if (!this.searchQuery && !this.activeCategory) {
-        try {
-          const status = await api.get('/store-products/catalog-status');
-          if (status.data?.populado === false) {
-            grid.innerHTML = CATALOG_BOOTSTRAP_NOTICE_HTML;
-            return;
-          }
-        } catch { /* segue para o estado normal */ }
+  /** Carrega a lista do início até à página actual. */
+  async _load() {
+    const pedido = ++this.pedido;
+    this.grid.innerHTML = Loader.renderSkeleton(8);
+    this.mais.innerHTML = '';
+    this.contagem.textContent = 'A carregar…';
+
+    try {
+      const { produtos, total } = await this._pedir(0, this.pagina);
+      if (pedido !== this.pedido) return;
+      if (!total) {
+        await this._renderVazio();
+        return;
       }
-      grid.innerHTML = `
-        <div class="products-page__empty">
-          <div class="empty-icon">0</div>
-          <h3>Nenhum produto encontrado</h3>
-          <p>Tenta pesquisar por outro termo ou categoria.</p>
-        </div>`;
+      this.grid.innerHTML = productCardsHtml(produtos);
+      this._actualizarTotal(produtos.length, total);
+      decorateProductCards(this.grid);
+    } catch {
+      if (pedido !== this.pedido) return;
+      this.contagem.textContent = '';
+      mostrarErro(this.grid, 'Não foi possível carregar os produtos.', () => this._load());
+    }
+  }
+
+  async _renderVazio() {
+    this.contagem.textContent = '0 produtos';
+    if (!this.q && !this.categoria) {
+      await mostrarCatalogoVazio(this.grid);
       return;
     }
-
-    grid.innerHTML = filtered
-      .map((sp, i) => new ProductCard(sp, i === 0).render())
-      .join('');
-
-    // Clique no card → comparação detalhada
-    grid.querySelectorAll('.product-card').forEach(card => {
-      card.style.cursor = 'pointer';
-      card.addEventListener('click', (e) => {
-        if (e.target.closest('.btn-add')) return;
-        const id = Number(card.dataset.id);
-        router.navigate(`/produto?id=${id}`);
-      });
-    });
-
-    // Botão "+" → adicionar à lista
-    grid.querySelectorAll('.btn-add').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (!auth.isAuthenticated()) { router.navigate('/login'); return; }
-        const sp = this.allProducts.find(p => String(p.id) === btn.dataset.produto);
-        const name = sp?.nome || 'Produto';
-        import('./ShoppingListPage.js').then(m => m.openAddToListModal(btn.dataset.produto, name));
-      });
-    });
-
-    observeNewElements();
-    decorateProductCards(grid);
+    this.grid.innerHTML = estadoHtml(
+      'Nenhum produto encontrado',
+      this.categoria ? 'Experimenta outro nome ou procura em todas as categorias.' : 'Experimenta um nome mais curto, só com a marca ou o modelo.',
+      this.categoria && this.q
+        ? `<a class="btn btn--primary" href="${escapeHtml(`#${this._url({ categoria: null })}`)}">Procurar em todas as categorias</a>`
+        : '<a class="btn btn--primary" href="#/produtos">Ver todos os produtos</a>');
   }
 
-  /**
-   * Ordenação client-side sobre a lista agrupada de produtos.
-   * @param {Array} list
-   * @returns {Array} nova lista ordenada
-   */
-  sortProducts(list) {
-    const sorted = [...list];
-    switch (this.sortBy) {
-      case 'preco-asc':  sorted.sort((a, b) => a.preco_min - b.preco_min); break;
-      case 'preco-desc': sorted.sort((a, b) => b.preco_min - a.preco_min); break;
-      case 'poupanca':   sorted.sort((a, b) =>
-        ((b.preco_max ?? b.preco_min) - b.preco_min) - ((a.preco_max ?? a.preco_min) - a.preco_min)); break;
-      case 'lojas':      sorted.sort((a, b) => b.total_lojas - a.total_lojas); break;
-      default:           sorted.sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt'));
+  /** Total real de resultados e botão para a página seguinte. */
+  _actualizarTotal(visiveis, total) {
+    this.contagem.textContent = plural(total, 'produto');
+    if (visiveis >= total) {
+      this.mais.innerHTML = '';
+      return;
     }
-    return sorted;
+    this.mais.innerHTML = `
+      <p>A ver ${visiveis} de ${total}</p>
+      <button type="button" class="btn btn--outline">Carregar mais</button>`;
+    this.mais.querySelector('button').addEventListener('click', (e) => this._carregarMais(e.currentTarget));
+  }
+
+  async _carregarMais(botao) {
+    const pedido = ++this.pedido;
+    botao.disabled = true;
+    botao.textContent = 'A carregar…';
+    try {
+      const { produtos, total } = await this._pedir(this.pagina, 1);
+      if (pedido !== this.pedido) return;
+      this.pagina += 1;
+      router.updateUrl(this._url({ pagina: this.pagina }), true);
+
+      const antes = this.grid.children.length;
+      this.grid.insertAdjacentHTML('beforeend', productCardsHtml(produtos));
+      this._actualizarTotal(this.grid.children.length, total);
+      decorateProductCards(this.grid);
+      // Quem usa teclado continua no primeiro produto novo
+      this.grid.children[antes]?.querySelector('a').focus({ preventScroll: true });
+    } catch {
+      if (pedido !== this.pedido) return;
+      botao.disabled = false;
+      botao.textContent = 'Não deu. Tentar de novo';
+    }
   }
 }

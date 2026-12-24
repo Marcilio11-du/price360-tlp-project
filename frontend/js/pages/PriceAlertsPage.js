@@ -1,4 +1,4 @@
-import { api } from '../api.js'; import { toast } from '../components/Toast.js'; import { formatPrice } from '../utils.js'; import { router } from '../router.js';
+import { api } from '../api.js'; import { toast } from '../components/Toast.js'; import { escapeHtml, formatPrice } from '../utils.js'; import { router } from '../router.js';
 export default class PriceAlertsPage {
   constructor(container) { this.container = container; }
 
@@ -65,7 +65,7 @@ export default class PriceAlertsPage {
     return `
       <article class="alert-card">
         <div class="alert-card__info">
-          <div class="alert-card__name">${a.produto_nome}</div>
+          <a class="alert-card__name" href="#/produto?id=${Number(a.id_produto)}">${escapeHtml(a.produto_nome)}</a>
           <div class="alert-card__meta">
             <span>Alvo: <strong>${formatPrice(a.preco_alvo)}</strong></span>
             <span>Actual: ${a.preco_atual == null ? '—' : formatPrice(a.preco_atual)}</span>

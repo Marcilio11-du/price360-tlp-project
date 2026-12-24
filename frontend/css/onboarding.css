@@ -16,7 +16,7 @@
   height: 100vh;
   width: 420px;
   flex-shrink: 0;
-  background: linear-gradient(150deg, var(--color-accent-dark) 0%, #ff8c1a 60%, #ffb35c 100%);
+  background: linear-gradient(150deg, var(--color-accent-dark) 0%, var(--color-accent) 60%, var(--color-accent-light) 100%);
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -27,7 +27,7 @@
   position: relative;
   z-index: 2;
   padding: var(--space-12);
-  color: #fff;
+  color: var(--color-surface);
 }
 
 .onboarding__brand {
@@ -38,8 +38,8 @@
   margin-bottom: var(--space-6);
 }
 
-.brand-price { color: #fff; }
-.brand-360   { color: var(--color-accent); }
+.brand-price { color: var(--color-surface); }
+.brand-360   { color: inherit; }
 
 .onboarding__tagline {
   font-size: 1.35rem;
@@ -207,7 +207,7 @@
 .ob-field__optional {
   font-size: var(--font-size-xs);
   font-weight: 400;
-  color: var(--color-gray-400);
+  color: var(--color-gray-600);
 }
 
 .ob-field__wrap {
@@ -220,7 +220,7 @@
   font-family: var(--font-family);
   font-size: var(--font-size-base);
   color: var(--color-text-on-light);
-  background: #ffffff;
+  background: var(--color-surface);
   border: 1.5px solid var(--color-gray-200);
   border-radius: var(--radius-md);
   outline: none;
@@ -230,14 +230,14 @@
 }
 
 .ob-field__input::placeholder {
-  color: var(--color-gray-400);
+  color: var(--color-gray-600);
   font-size: var(--font-size-sm);
 }
 
 .ob-field__input:focus {
   border-color: var(--color-accent);
   box-shadow: 0 0 0 3px rgba(255, 140, 26, 0.12);
-  background: #fafcff;
+  background: var(--color-surface);
 }
 
 /* Ícone ✓ (check) */
@@ -258,7 +258,7 @@
   content: '✓';
   font-size: 12px;
   font-weight: 700;
-  color: var(--color-savings);
+  color: var(--color-savings-dark);
   position: absolute;
   inset: 0;
   display: flex;
@@ -311,7 +311,7 @@
   background: none;
   border: none;
   cursor: pointer;
-  color: var(--color-gray-400);
+  color: var(--color-gray-600);
   padding: 0;
   display: flex;
   align-items: center;
@@ -374,7 +374,7 @@
 .ob-btn--submit {
   width: 100%;
   background: var(--color-accent);
-  color: #fff;
+  color: var(--color-on-accent);
 }
 
 .ob-btn--next:hover,
@@ -417,7 +417,7 @@
   width: 16px;
   height: 16px;
   border: 2px solid rgba(255,255,255,0.3);
-  border-top-color: #fff;
+  border-top-color: var(--color-surface);
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
   display: inline-block;
@@ -499,7 +499,7 @@
 }
 
 .onboarding__login-link a {
-  color: var(--color-accent);
+  color: var(--color-accent-dark);
   font-weight: 600;
   text-decoration: none;
   transition: text-decoration 0.2s;

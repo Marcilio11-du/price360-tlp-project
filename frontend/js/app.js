@@ -14,7 +14,6 @@ import { router }          from './router.js';
 import { auth }            from './auth.js';
 import { initAnimations }  from './animations.js';
 import { Navbar }          from './components/Navbar.js';
-import { Footer }          from './components/Footer.js';
 
 // --- Páginas ---
 import HomePage            from './pages/HomePage.js';
@@ -36,11 +35,6 @@ if (navbarRoot) {
   const navbar = new Navbar({ auth, router });
   navbar.init(navbarRoot);
 }
-
-// ─── 1.5 Luz ambiente que segue o cursor (desktop) ───────────────────────────
-import('./components/CursorGlow.js')
-  .then((m) => m.initCursorGlow())
-  .catch(() => {});
 
 // ─── 2. Registo de rotas ──────────────────────────────────────────────────────
 router.register('/',         (container) => new HomePage(container).render());
@@ -100,9 +94,9 @@ router.register('/autenticacao-social', () => {
 router.register('/404', (container) => {
   container.innerHTML = `
     <div style="text-align:center;padding:6rem 1rem">
-      <div style="width:68px;height:68px;border-radius:50%;margin:0 auto;background:rgba(255, 140, 26,.08);display:flex;align-items:center;justify-content:center;color:var(--color-accent);font-weight:900;font-size:1.6rem">404</div>
+      <div style="width:68px;height:68px;border-radius:50%;margin:0 auto;background:var(--color-accent-soft);display:flex;align-items:center;justify-content:center;color:var(--color-accent-dark);font-weight:800;font-size:1.6rem">404</div>
       <h2 style="font-size:2rem;font-weight:800;margin:1rem 0">Página não encontrada</h2>
-      <p style="color:#757575;margin-bottom:2rem">A página que procuras não existe.</p>
+      <p style="color:var(--color-text-muted);margin-bottom:2rem">A página que procuras não existe.</p>
       <a href="#/" class="btn btn--primary">Voltar ao início</a>
     </div>
   `;

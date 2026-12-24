@@ -1,170 +1,44 @@
 /* =============================================================
-   footer.css — Rodapé conforme protótipo Price360
+   footer.css — Rodapé | Xé Preço
    ============================================================= */
 
 .footer {
-  background-color: #fff;
-  border-top: 1px solid var(--color-gray-200);
-  padding: var(--space-12) 0 0;
-  color: var(--color-text-on-light);
+  border-top: 1px solid var(--color-border);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
 }
 
-/* ── Grid de colunas ───────────────────────────────────────── */
 .footer__inner {
-  display: grid;
-  grid-template-columns: 220px 1fr 220px;
-  gap: var(--space-8);
-  align-items: flex-start;
-}
-
-/* ── Branding ──────────────────────────────────────────────── */
-.footer__brand {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-8);
+  padding-block: var(--space-6);
 }
 
-.footer__logo img {
-  height: 48px;
-  width: auto;
-  object-fit: contain;
-}
-
-.footer__brand p {
-  font-size: var(--font-size-sm);
-  color: var(--color-gray-600);
-  line-height: 1.6;
-  max-width: 200px;
-}
-
-/* ── Categorias ────────────────────────────────────────────── */
-.footer__categories {}
-
-.footer__title {
-  font-size: var(--font-size-base);
-  font-weight: 700;
+.footer__about strong {
+  margin-right: var(--space-2);
   color: var(--color-text-on-light);
-  margin-bottom: var(--space-4);
-}
-
-.footer__categories-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-6);
-}
-
-.footer__cat-col {}
-
-.footer__cat-heading {
-  display: block;
-  font-size: var(--font-size-sm);
-  font-weight: 700;
-  color: var(--color-text-on-light);
-  margin-bottom: var(--space-3);
 }
 
 .footer__links {
-  list-style: none;
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 0 var(--space-6);
 }
 
 .footer__links a {
-  font-size: var(--font-size-xs);
-  color: var(--color-gray-600);
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
   text-decoration: none;
-  transition: color var(--transition);
-  display: inline-block;
 }
 
 .footer__links a:hover {
-  color: var(--color-accent);
+  color: var(--color-accent-dark);
+  text-decoration: underline;
 }
 
-/* ── Contacto ──────────────────────────────────────────────── */
-.footer__contact {}
-
-.footer__contact-list {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.footer__contact-list li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--font-size-sm);
-  color: var(--color-gray-600);
-}
-
-.footer__contact-list svg {
-  flex-shrink: 0;
-  color: var(--color-gray-600);
-}
-
-.footer__contact-list a {
-  color: var(--color-gray-600);
-  text-decoration: none;
-  transition: color var(--transition);
-}
-
-.footer__contact-list a:hover {
-  color: var(--color-accent);
-}
-
-/* ── Linha inferior ────────────────────────────────────────── */
-.footer__bottom {
-  margin-top: var(--space-8);
-  padding: var(--space-4) var(--space-6);
-  border-top: 1px solid var(--color-gray-200);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-}
-
-.footer__credits,
-.footer__copyright {
-  font-size: var(--font-size-xs);
-  color: var(--color-gray-600);
-}
-
-.footer__credits::after {
-  content: " •";
-}
-
-/* ── Responsividade ────────────────────────────────────────── */
-@media (max-width: 960px) {
-  .footer__inner {
-    grid-template-columns: 1fr 1fr;
-    gap: var(--space-8);
-  }
-  .footer__categories {
-    grid-column: 1 / -1;
-  }
-  .footer__categories-grid {
-    grid-template-columns: repeat(3, 1fr);
-  }
-}
-
-@media (max-width: 640px) {
-  .footer__inner {
-    grid-template-columns: 1fr;
-  }
-  .footer__categories-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-  .footer__brand p {
-    max-width: 100%;
-  }
-}
-
-@media (max-width: 400px) {
-  .footer__categories-grid {
-    grid-template-columns: 1fr;
-  }
-}
+.footer__credits { font-size: 0.8125rem; }

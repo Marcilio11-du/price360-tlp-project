@@ -80,6 +80,9 @@ const request = async (method, endpoint, body = null, options = {}) => {
         error.status = response.status;
         error.details = data.details;
         error.apiBase = base;
+        // Um 404 com a forma da nossa API é a resposta certa ("não existe"),
+        // não uma base errada: não se tenta a seguinte.
+        error.definitivo = isJson && looksLikeApiResponse(data);
         throw error;
       }
 
@@ -101,7 +104,7 @@ const request = async (method, endpoint, body = null, options = {}) => {
     } catch (error) {
       lastError = error;
       const shouldTryNext =
-        error.status === 404 ||
+        (error.status === 404 && !error.definitivo) ||
         error.name === 'TypeError' ||
         /Failed to fetch|NetworkError/i.test(error.message || '');
 

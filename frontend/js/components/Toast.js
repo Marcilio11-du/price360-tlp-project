@@ -5,6 +5,8 @@
  * no #toast-root. API: toast.success / error / info / warning.
  */
 
+import { escapeHtml } from '../utils.js';
+
 /** Duração visível de cada toast (ms). Pausa enquanto o rato está sobre ele. */
 const DURATION = 4200;
 
@@ -54,7 +56,7 @@ const show = (message, type) => {
   el.setAttribute('role', type === 'error' ? 'alert' : 'status');
   el.innerHTML = `
     <span class="toast__icon">${ICONS[type] || ICONS.info}</span>
-    <span class="toast__message">${message}</span>
+    <span class="toast__message">${escapeHtml(message)}</span>
     <button class="toast__close" aria-label="Fechar">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
            stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
