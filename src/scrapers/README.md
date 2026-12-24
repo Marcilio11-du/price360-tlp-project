@@ -10,6 +10,7 @@ src/scrapers/
 │   ├── BaseScraper.js       # Classe abstrata e contrato das ofertas
 │   ├── WooCommerceRestScraper.js # Base para lojas WooCommerce (Store API)
 │   ├── erros.js             # LojaBloqueadaError e FalhaLojaError
+│   ├── MotorConfig.js       # Que motor recolhe cada loja (Node ou Go)
 │   └── ScraperConfig.js     # Configuração centralizada de lojas
 ├── stores/
 │   ├── NcrScraper.js        # Implementação NCR Angola
@@ -20,6 +21,8 @@ src/scrapers/
 ├── pipeline/
 │   ├── ScraperPipeline.js   # Orquestra execução de scrapers
 │   ├── DatabaseUpsert.js    # Lógica de insert/update em BD
+│   ├── ExecucaoScraping.js  # Pedidos ao motor Go (motor/README.md)
+│   ├── ImportadorOfertas.js # Importa o que o motor Go recolheu
 │   └── Logger.js            # Sistema estruturado de logs
 ├── scheduler.js             # Agendador com node-cron
 └── index.js                 # Ponto de entrada
