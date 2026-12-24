@@ -9,10 +9,12 @@
 
 import { api } from '../api.js';
 import { auth } from '../auth.js';
+import { pedirEntrada } from '../entrada.js';
 import { router } from '../router.js';
 import { toast } from '../components/Toast.js';
 import { Loader } from '../components/Loader.js';
 import { PriceSparkline } from '../components/PriceSparkline.js';
+import { openAddToListModal } from '../components/ListPicker.js';
 import { createFavoriteButton } from '../components/FavoriteButton.js';
 import { estadoHtml, mostrarErro } from '../components/CatalogStates.js';
 import { check, chevronDown, clock, external, list } from '../components/icons.js';
@@ -142,18 +144,16 @@ export default class ProductDetailPage {
           </section>
           <section class="detail-extra">
             <h2>Alerta de preço</h2>
-            ${auth.isAuthenticated() ? `
-              <form id="price-alert-form" class="price-alert-form">
-                <label for="preco-alvo">Avisa-me quando custar menos de</label>
-                <div>
-                  <span class="price-alert-form__field">
-                    <input id="preco-alvo" name="preco_alvo" type="number" inputmode="decimal" min="1" step="0.01" required>
-                    <span aria-hidden="true">Kz</span>
-                  </span>
-                  <button class="btn btn--outline">Criar alerta</button>
-                </div>
-              </form>`
-              : '<p><a href="#/login">Entra na tua conta</a> para receberes um aviso quando o preço baixar.</p>'}
+            <form id="price-alert-form" class="price-alert-form">
+              <label for="preco-alvo">Avisa-me quando custar menos de</label>
+              <div>
+                <span class="price-alert-form__field">
+                  <input id="preco-alvo" name="preco_alvo" type="number" inputmode="decimal" min="1" max="99999999" step="0.01" required>
+                  <span aria-hidden="true">Kz</span>
+                </span>
+                <button class="btn btn--outline">Criar alerta</button>
+              </div>
+            </form>
           </section>
         </div>
       </main>`;
@@ -225,20 +225,19 @@ export default class ProductDetailPage {
     const accoes = this.container.querySelector('.detail-product__actions');
     createFavoriteButton(produto.id, produto.nome).then((btn) => accoes.append(btn));
 
-    this.container.querySelector('#btn-add-list').addEventListener('click', async () => {
-      (await import('./ShoppingListPage.js')).openAddToListModal(produto.id, produto.nome);
-    });
+    this.container.querySelector('#btn-add-list').addEventListener('click', () => openAddToListModal(produto.id, produto.nome));
 
-    this.container.querySelector('#price-alert-form')?.addEventListener('submit', async (e) => {
+    this.container.querySelector('#price-alert-form').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const preco = Number(new FormData(e.target).get('preco_alvo'));
+      const accao = { tipo: 'alerta', id: produto.id, nome: produto.nome, preco };
+      if (!auth.isAuthenticated()) { pedirEntrada(accao); return; }
       try {
-        await api.post('/price-alerts', {
-          id_produto: produto.id,
-          preco_alvo: Number(new FormData(e.target).get('preco_alvo')),
-        });
+        await api.post('/price-alerts', { id_produto: produto.id, preco_alvo: preco });
         toast.success('Alerta guardado.');
         e.target.reset();
-      } catch {
+      } catch (err) {
+        if (err.status === 401) { pedirEntrada(accao, { expirada: true }); return; }
         toast.error('Não foi possível guardar o alerta.');
       }
     });

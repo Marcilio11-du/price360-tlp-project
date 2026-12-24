@@ -43,8 +43,9 @@ const dismiss = (el) => {
  * Cria e apresenta um toast.
  * @param {string} message - Texto da notificação
  * @param {'success'|'error'|'info'|'warning'} type
+ * @param {{ texto: string, aoClicar: function(): void }} [accao] - Botão opcional, ex.: Anular
  */
-const show = (message, type) => {
+const show = (message, type, accao) => {
   const root = getContainer();
   if (!root) return;
 
@@ -57,7 +58,8 @@ const show = (message, type) => {
   el.innerHTML = `
     <span class="toast__icon">${ICONS[type] || ICONS.info}</span>
     <span class="toast__message">${escapeHtml(message)}</span>
-    <button class="toast__close" aria-label="Fechar">
+    ${accao ? `<button type="button" class="toast__action">${escapeHtml(accao.texto)}</button>` : ''}
+    <button type="button" class="toast__close" aria-label="Fechar">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
            stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
         <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
@@ -69,10 +71,17 @@ const show = (message, type) => {
   // Fechar manualmente ou por hover-out após pausa
   el.querySelector('.toast__close').addEventListener('click', () => dismiss(el));
 
+  el.querySelector('.toast__action')?.addEventListener('click', () => {
+    dismiss(el);
+    accao.aoClicar();
+  });
+
+  // Com um botão para ler e carregar, dá-se mais tempo
+  const duracao = accao ? DURATION * 2 : DURATION;
   const startTimer = () => {
     clearTimeout(el._timer);
-    el._timer = setTimeout(() => dismiss(el), DURATION);
-    el.style.setProperty('--life-duration', `${DURATION}ms`);
+    el._timer = setTimeout(() => dismiss(el), duracao);
+    el.style.setProperty('--life-duration', `${duracao}ms`);
     el.classList.remove('toast--paused');
   };
 
@@ -91,8 +100,11 @@ const show = (message, type) => {
 };
 
 export const toast = {
-  /** @param {string} msg */
-  success: (msg) => show(msg, 'success'),
+  /**
+   * @param {string} msg
+   * @param {{ texto: string, aoClicar: function(): void }} [accao]
+   */
+  success: (msg, accao) => show(msg, 'success', accao),
   /** @param {string} msg */
   error:   (msg) => show(msg, 'error'),
   /** @param {string} msg */

@@ -3,22 +3,24 @@
  * @description Fluxo de onboarding em 2 passos para novos utilizadores.
  * Layout imersivo sem Navbar/Footer. Validação inline. Auto-login após registo.
  *
- * Passo 1 — Dados básicos (nome, email, palavra-passe)
- * Passo 2 — Preferências (data nascimento, género, morada)
+ * Passo 1 — O que é preciso para ter conta (nome, email, palavra-passe)
+ * Passo 2 — Data de nascimento, género e morada. A comparação só usa o
+ *           município; os outros são pedidos porque a BD os exige (NOT NULL).
  */
 
 import { api }    from '../api.js';
 import { auth }   from '../auth.js';
-import { router } from '../router.js';
+import { renderCheckEmailPanel } from '../components/EmailVerificationUI.js';
+import { continuarDepoisDeEntrar, motivoDaEntrada } from '../entrada.js';
 import { toast }  from '../components/Toast.js';
 import { escapeHtml } from '../utils.js';
 
 // Municipios de Angola para o select
 const MUNICIPIOS_ANGOLA = [
   'Belas','Cacuaco','Cazenga','Ícolo e Bengo','Kilamba Kiaxi','Luanda','Maianga',
-  'Municipality of Luanda','Quiçama','Rangel','Viana','Benguela','Lobito',
-  'Huambo','Lubango','Malanje','Cabinda','Uíge','Soyo','Kuito','Menongue',
-  'N\'dalatando','Saurimo','Sumbe','Namibe','Ndalatando','Outro'
+  'Quiçama','Rangel','Viana','Benguela','Lobito','Huambo','Lubango','Malanje',
+  'Cabinda','Uíge','Soyo','Kuito','Menongue','Ndalatando','Saurimo','Sumbe',
+  'Namibe','Outro'
 ];
 
 export default class OnboardingPage {
@@ -30,7 +32,7 @@ export default class OnboardingPage {
 
   render() {
     if (auth.isAuthenticated()) {
-      router.navigate('/');
+      continuarDepoisDeEntrar();
       return;
     }
     this._renderShell();
@@ -85,11 +87,10 @@ export default class OnboardingPage {
 
     const card = document.getElementById('onboarding-card');
     card.innerHTML = `
-      <div class="ob-step ob-step--enter" id="ob-step-1">
+      <form class="ob-step ob-step--enter" id="ob-step-1" novalidate>
         <div class="ob-step__header">
-          
-          <h1 class="ob-step__title">Olá! Vamos começar</h1>
-          <p class="ob-step__subtitle">Cria a tua conta gratuita em menos de 2 minutos.</p>
+          <h1 class="ob-step__title">Criar conta</h1>
+          <p class="ob-step__subtitle">${escapeHtml(motivoDaEntrada() || 'É grátis. Só precisas de conta para guardar listas, favoritos e alertas.')}</p>
         </div>
 
         <div class="ob-fields">
@@ -144,25 +145,15 @@ export default class OnboardingPage {
             </div>
             <span class="ob-field__hint" id="hint-palavra_passe"></span>
           </div>
-
-          <div class="ob-field" id="field-confirmar">
-            <label class="ob-field__label" for="ob-pass2">Confirmar palavra-passe</label>
-            <div class="ob-field__wrap">
-              <input class="ob-field__input" type="password" id="ob-pass2"
-                     placeholder="Repetir palavra-passe" autocomplete="new-password" />
-              <span class="ob-field__check" aria-hidden="true"></span>
-            </div>
-            <span class="ob-field__hint" id="hint-confirmar"></span>
-          </div>
         </div>
 
-        <button class="ob-btn ob-btn--next" id="ob-next-1">
+        <button type="submit" class="ob-btn ob-btn--next" id="ob-next-1">
           Continuar
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
         </button>
 
         <div class="social-auth-slot"></div>
-      </div>
+      </form>
     `;
 
     import("../components/SocialAuthButtons.js").then(m => m.renderSocialAuthButtons(card));
@@ -195,11 +186,10 @@ export default class OnboardingPage {
       .join('');
 
     card.innerHTML = `
-      <div class="ob-step ob-step--enter-right" id="ob-step-2">
+      <form class="ob-step ob-step--enter-right" id="ob-step-2" novalidate>
         <div class="ob-step__header">
-          
-          <h1 class="ob-step__title">Quase lá!</h1>
-          <p class="ob-step__subtitle">Mais alguns detalhes para personalizar a tua experiência.</p>
+          <h1 class="ob-step__title">Falta pouco</h1>
+          <p class="ob-step__subtitle">Com o teu município, damos preferência às lojas mais perto de ti.</p>
         </div>
 
         <div class="ob-fields">
@@ -220,6 +210,7 @@ export default class OnboardingPage {
                   <option value="">Selecionar...</option>
                   <option value="masculino">Masculino</option>
                   <option value="feminino">Feminino</option>
+                  <option value="outro">Outro ou prefiro não dizer</option>
                 </select>
                 <span class="ob-field__check" aria-hidden="true"></span>
               </div>
@@ -237,7 +228,7 @@ export default class OnboardingPage {
             <span class="ob-field__hint" id="hint-rua"></span>
           </div>
 
-          <div class="ob-row">
+          <div>
             <div class="ob-field" id="field-municipio">
               <label class="ob-field__label" for="ob-municipio">Município</label>
               <div class="ob-field__wrap">
@@ -249,32 +240,20 @@ export default class OnboardingPage {
               </div>
               <span class="ob-field__hint" id="hint-municipio"></span>
             </div>
-            <div class="ob-field" id="field-municipio_preferencial">
-              <label class="ob-field__label" for="ob-mun-pref">
-                Município preferencial
-                <span class="ob-field__optional">(opcional)</span>
-              </label>
-              <div class="ob-field__wrap">
-                <select class="ob-field__input ob-field__select" id="ob-mun-pref">
-                  <option value="">Mesmo que residência</option>
-                  ${municipiosOptions}
-                </select>
-              </div>
-            </div>
           </div>
         </div>
 
         <div class="ob-actions">
-          <button class="ob-btn ob-btn--back" id="ob-back-2">
+          <button type="button" class="ob-btn ob-btn--back" id="ob-back-2">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
             Voltar
           </button>
-          <button class="ob-btn ob-btn--submit" id="ob-submit">
+          <button type="submit" class="ob-btn ob-btn--submit" id="ob-submit">
             Criar conta
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg>
           </button>
         </div>
-      </div>
+      </form>
     `;
 
     requestAnimationFrame(() => {
@@ -292,15 +271,11 @@ export default class OnboardingPage {
     this._bindInlineValidation('ob-pnome',  'p_nome',       this._validateName);
     this._bindInlineValidation('ob-unome',  'u_nome',       this._validateName);
     this._bindInlineValidation('ob-email',  'email',        this._validateEmail);
-    this._bindInlineValidation('ob-pass2',  'confirmar',    (v) => this._validateConfirm(v));
 
     // Força da palavra-passe em tempo real
     get('ob-pass')?.addEventListener('input', (e) => {
       this._updateStrength(e.target.value);
       this._validateFieldNow('ob-pass', 'palavra_passe', (v) => this._validatePassword(v));
-      // Re-validar confirmação se já foi preenchida
-      const pass2 = get('ob-pass2')?.value;
-      if (pass2) this._validateFieldNow('ob-pass2', 'confirmar', (v) => this._validateConfirm(v));
     });
     get('ob-pass')?.addEventListener('blur', () => {
       this._validateFieldNow('ob-pass', 'palavra_passe', (v) => this._validatePassword(v));
@@ -312,8 +287,10 @@ export default class OnboardingPage {
       input.type = input.type === 'password' ? 'text' : 'password';
     });
 
-    // Botão próximo
-    get('ob-next-1')?.addEventListener('click', () => this._validateAndProceedStep1());
+    get('ob-step-1')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      this._validateAndProceedStep1();
+    });
   }
 
   // ─── Bindings Step 2 ────────────────────────────────────────────────────────
@@ -326,7 +303,10 @@ export default class OnboardingPage {
     this._bindInlineValidation('ob-municipio',  'municipio',       (v) => v ? null : 'Seleciona o município.');
 
     get('ob-back-2')?.addEventListener('click', () => this._goBackToStep1());
-    get('ob-submit')?.addEventListener('click', () => this._validateAndSubmit());
+    get('ob-step-2')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      this._validateAndSubmit();
+    });
   }
 
   // ─── Helpers de validação ───────────────────────────────────────────────────
@@ -337,10 +317,6 @@ export default class OnboardingPage {
   _validatePassword(v) {
     if (!v || v.length < 8) return 'Mínimo 8 caracteres.';
     return null;
-  }
-  _validateConfirm(v) {
-    const pass = document.getElementById('ob-pass')?.value;
-    return v === pass ? null : 'As palavras-passe não coincidem.';
   }
   _validateDate(v) {
     if (!v) return 'Data obrigatória.';
@@ -409,7 +385,6 @@ export default class OnboardingPage {
       this._validateFieldNow('ob-unome', 'u_nome',       (v) => this._validateName(v)),
       this._validateFieldNow('ob-email', 'email',        (v) => this._validateEmail(v)),
       this._validateFieldNow('ob-pass',  'palavra_passe',(v) => this._validatePassword(v)),
-      this._validateFieldNow('ob-pass2', 'confirmar',    (v) => this._validateConfirm(v)),
     ].every(Boolean);
 
     if (!ok) {
@@ -447,10 +422,9 @@ export default class OnboardingPage {
       setVal('ob-unome', this.formData.u_nome);
       setVal('ob-email', this.formData.email);
       setVal('ob-pass',  this.formData.palavra_passe);
-      setVal('ob-pass2', this.formData.palavra_passe);
       if (this.formData.palavra_passe) this._updateStrength(this.formData.palavra_passe);
       // Marcar como válidos
-      ['p_nome','u_nome','email','palavra_passe','confirmar'].forEach(k => {
+      ['p_nome','u_nome','email','palavra_passe'].forEach(k => {
         const field = document.getElementById(`field-${k}`);
         if (field) field.classList.add('ob-field--success');
       });
@@ -482,16 +456,19 @@ export default class OnboardingPage {
       genero:                 document.getElementById('ob-genero').value,
       rua:                    document.getElementById('ob-rua').value.trim(),
       municipio:              document.getElementById('ob-municipio').value,
-      municipio_preferencial: document.getElementById('ob-mun-pref').value || undefined,
+      // Até a pessoa escolher outro no perfil, as compras são onde mora
+      municipio_preferencial: document.getElementById('ob-municipio').value,
     };
 
     try {
       const res = await api.post('/auth/register', payload);
 
-      if (!res.data.verification_required) {
-        auth.setAuth(res.data.token, res.data.user);
+      if (res.data.verification_required) {
+        this._showCheckEmail(res.data.user.email);
+        return;
       }
-      this._showSuccessScreen(res.data.user.p_nome, !!res.data.verification_required);
+      auth.setAuth(res.data.token, res.data.user);
+      this._showSuccessScreen(res.data.user.p_nome);
     } catch (err) {
       const msg = err.details?.[0] || err.message || 'Erro ao criar conta.';
       toast.error(msg);
@@ -500,7 +477,22 @@ export default class OnboardingPage {
     }
   }
 
-  _showSuccessScreen(nome, verificationRequired = false) {
+  /**
+   * Com verificação obrigatória não há sessão ainda: fica o aviso, com reenvio.
+   * O que ficou pendente continua guardado e conclui-se ao entrar neste separador.
+   */
+  _showCheckEmail(email) {
+    const card = document.getElementById('onboarding-card');
+    renderCheckEmailPanel(card, { email });
+    if (motivoDaEntrada()) {
+      const nota = document.createElement('p');
+      nota.className = 'check-email-panel__text';
+      nota.textContent = 'Depois entra aqui, neste separador, e acabamos o que tinhas pedido.';
+      card.querySelector('.check-email-panel__hint').before(nota);
+    }
+  }
+
+  _showSuccessScreen(nome) {
     const card = document.getElementById('onboarding-card');
     card.innerHTML = `
       <div class="ob-success">
@@ -511,12 +503,10 @@ export default class OnboardingPage {
           </svg>
         </div>
         <h2 class="ob-success__title">Bem-vindo, ${escapeHtml(nome)}!</h2>
-        <p class="ob-success__sub">${verificationRequired ? 'A tua conta foi criada. Confirma o email para ativar a sessão.' : 'A tua conta foi criada. Estás a entrar…'}</p>
+        <p class="ob-success__sub">A tua conta foi criada. Estás a entrar…</p>
       </div>
     `;
-    setTimeout(() => {
-      window.location.hash = verificationRequired ? '#/login' : '#/';
-    }, verificationRequired ? 2600 : 2000);
+    setTimeout(continuarDepoisDeEntrar, 1200);
   }
 
   _updateProgress(step) {

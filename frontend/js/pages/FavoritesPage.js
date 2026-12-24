@@ -1,14 +1,12 @@
 /**
  * @file pages/FavoritesPage.js
- * @description Página "Os meus Favoritos" (#/favoritos, requer auth).
- * Reutiliza o ProductCard com o coração pré-activado; remover via
- * coração actualiza a lista localmente.
+ * @description Separador Favoritos dos Guardados (#/favoritos, requer auth).
+ * Reutiliza o ProductCard com o coração activo; tirar um favorito pelo coração
+ * retira-o da página, com opção de anular.
  */
 
 import { api }         from '../api.js';
-import { router }      from '../router.js';
-import { auth }        from '../auth.js';
-import { toast }       from '../components/Toast.js';
+import { savedHeaderHtml } from '../components/SavedHeader.js';
 import { productCardsHtml } from '../components/ProductCard.js';
 import { estadoHtml, mostrarErro } from '../components/CatalogStates.js';
 import { Loader }      from '../components/Loader.js';
@@ -23,13 +21,19 @@ export default class FavoritesPage {
   async render() {
     this.container.innerHTML = `
       <main class="favorites-page page-wrapper container">
-        <div class="products-page__header">
-          <h1 class="products-page__title">Os meus favoritos</h1>
-        </div>
-        <p class="products-page__count" id="favorites-count"></p>
+        ${savedHeaderHtml('/favoritos')}
+        <p class="saved-count" id="favorites-count"></p>
         <div class="products-grid" id="favorites-grid">${Loader.renderSkeleton(4)}</div>
       </main>
     `;
+
+    // Tirar ou repor (Anular) um favorito actualiza a página
+    const pagina = this.container;
+    const actualizar = () => {
+      if (pagina.isConnected) this.loadFavorites();
+      else document.removeEventListener('favoritos-mudaram', actualizar);
+    };
+    document.addEventListener('favoritos-mudaram', actualizar);
 
     await this.loadFavorites();
   }
@@ -42,51 +46,25 @@ export default class FavoritesPage {
       this.favoritos = res.data || [];
       this.renderList();
     } catch (err) {
-      if (err?.status === 401) {
-        // Sessão expirada: sem isto a página ficava só com
-        // "Erro ao carregar" (o token dura 24h).
-        toast.info('A tua sessão expirou. Entra de novo para veres os favoritos.');
-        auth.logout();
-        router.navigate('/login');
-        return;
-      }
-      if (grid) mostrarErro(grid, 'Não foi possível carregar os favoritos.', () => this.loadFavorites());
+      if (err.status === 401) return; // app.js leva ao login
+      mostrarErro(grid, 'Não foi possível carregar os favoritos.', () => this.loadFavorites());
     }
   }
 
   renderList() {
-    const grid  = this.container.querySelector('#favorites-grid');
-    const count = this.container.querySelector('#favorites-count');
-    if (!grid) return;
+    const grid = this.container.querySelector('#favorites-grid');
+    const total = this.favoritos.length;
+    this.container.querySelector('#favorites-count').textContent = total
+      ? `${total} favorito${total === 1 ? '' : 's'}`
+      : '';
 
-    if (count) {
-      count.textContent = `${this.favoritos.length} favorito${this.favoritos.length !== 1 ? 's' : ''}`;
-    }
-
-    if (this.favoritos.length === 0) {
+    if (!total) {
       grid.innerHTML = estadoHtml('Ainda não tens favoritos', 'Toca no coração de um produto para o guardares aqui.',
         '<a class="btn btn--primary" href="#/produtos">Ver produtos</a>');
       return;
     }
 
     grid.innerHTML = productCardsHtml(this.favoritos.map((f) => ({ ...f, id: f.id_produto })));
-
-    // Corações pré-activados + remoção em directo
-    decorateProductCards(grid).then(() => {
-      this.favoritos.forEach((f) => {
-        const btn = grid.querySelector(`.btn-fav[data-produto="${f.id_produto}"]`);
-        btn?.addEventListener('click', () => {
-          setTimeout(async () => {
-            try {
-              const check = await api.get('/favorites/ids');
-              if (!(check.data || []).includes(f.id_produto)) {
-                this.favoritos = this.favoritos.filter((x) => x.id_produto !== f.id_produto);
-                this.renderList();
-              }
-            } catch { /* silencioso */ }
-          }, 250);
-        });
-      });
-    });
+    decorateProductCards(grid);
   }
 }

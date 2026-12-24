@@ -25,32 +25,6 @@ const ANIMATION_CLASSES = [
 ];
 
 /**
- * Auto-animacao site-wide: seletores comuns recebem uma classe de animação
- * subtil se ainda não tiverem uma. Mantém o efeito consistente sem ter de
- * editar página a página.
- */
-const AUTO_ANIMATE_SELECTORS = [
-  ['.list-card', 'animate-scroll']
-];
-
-/** Zonas onde NUNCA deve haver auto-animação (feedback, overlays, skeletons) */
-const AUTO_ANIMATE_EXCLUDE = '#toast-root, #modal-root, .navbar, [class*="skeleton"], [class*="loader"]';
-
-/**
- * Aplica classes de animação automáticas a elementos que ainda não têm uma.
- */
-const applyAutoAnimations = () => {
-  AUTO_ANIMATE_SELECTORS.forEach(([selector, cls]) => {
-    document.querySelectorAll(selector).forEach((el) => {
-      if (el.closest(AUTO_ANIMATE_EXCLUDE)) return;
-      const hasAnimationClass = [...el.classList].some((c) => c.startsWith('animate-'));
-      if (hasAnimationClass) return;
-      el.classList.add(cls);
-    });
-  });
-};
-
-/**
  * Cria e devolve um novo IntersectionObserver configurado para as animações.
  * @returns {IntersectionObserver}
  */
@@ -99,8 +73,6 @@ export const observeNewElements = () => {
   // Cria observer se ainda não existir (chamada antes de initAnimations)
   if (!observer) observer = createObserver();
 
-  // Auto-tagging site-wide antes de observar
-  applyAutoAnimations();
 
   ANIMATION_CLASSES.forEach((cls) => {
     document.querySelectorAll(`.${cls}:not(.is-visible)`).forEach((el) => {

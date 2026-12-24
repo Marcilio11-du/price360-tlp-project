@@ -1,9 +1,9 @@
 import { api } from "../api.js";
 import { auth } from "../auth.js";
-import { router } from "../router.js";
 import { toast } from "../components/Toast.js";
 import { mail } from "../components/icons.js";
-import { Navbar } from "../components/Navbar.js";
+import { continuarDepoisDeEntrar, motivoDaEntrada } from "../entrada.js";
+import { escapeHtml } from "../utils.js";
 import { requestResend } from "../components/EmailVerificationUI.js";
 import { observeNewElements } from "../animations.js";
 
@@ -14,7 +14,8 @@ export default class LoginPage {
 
   render() {
     if (auth.isAuthenticated()) {
-      router.navigate("/");
+      // Ex.: entrou noutro separador entretanto
+      continuarDepoisDeEntrar();
       return;
     }
 
@@ -41,7 +42,7 @@ export default class LoginPage {
                 <img class="login-logo" src="./assets/logo.png" alt="Xé Preço"
                   onerror="this.style.display='none'" />
                 <h1 class="ob-step__title">Bem-vindo de volta</h1>
-                <p class="ob-step__subtitle">Entra na tua conta para gerir as tuas listas de compras.</p>
+                <p class="ob-step__subtitle" id="login-motivo">${escapeHtml(motivoDaEntrada() || "Entra para veres as tuas listas, favoritos e alertas.")}</p>
               </div>
 
               <form class="ob-fields login-fields" id="login-form" novalidate>
@@ -152,6 +153,14 @@ export default class LoginPage {
   }
 
   bindEvents() {
+    const pagina = this.container;
+    // Vários pedidos recusados ao mesmo tempo: o motivo pode chegar depois do ecrã
+    window.addEventListener("pendente-mudou", function actualizar() {
+      if (!pagina.isConnected) { window.removeEventListener("pendente-mudou", actualizar); return; }
+      const el = pagina.querySelector("#login-motivo");
+      if (el && motivoDaEntrada()) el.textContent = motivoDaEntrada();
+    });
+
     const form = this.container.querySelector("#login-form");
     const submitBtn = this.container.querySelector("#login-submit");
 
@@ -172,20 +181,11 @@ export default class LoginPage {
         const res = await api.post("/auth/login", { email, palavra_passe });
         auth.setAuth(res.data.token, res.data.user);
 
-        // Re-monta a navbar para reflectir o estado de login — SEM reload()
-        const navbarRoot = document.getElementById("navbar-root");
-        if (navbarRoot) {
-          new Navbar({ auth, router }).init(navbarRoot);
-          // Re-dispara scroll para recalcular efeitos visuais da navbar
-          window.dispatchEvent(new Event("scroll"));
-        }
-
         toast.success(
           `Bem-vindo${res.data.user.p_nome ? ", " + res.data.user.p_nome : ""}!`,
         );
 
-        // Navega para admin se for admin, senão para home
-        router.navigate(res.data.user.role === "admin" ? "/admin" : "/");
+        await continuarDepoisDeEntrar();
       } catch (err) {
         const isVerificationBlocked =
           err.status === 403 && /confirm|verific/i.test(err.message || "");

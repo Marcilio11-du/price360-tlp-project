@@ -8,11 +8,11 @@
 
 import { api } from '../api.js';
 import { auth } from '../auth.js';
-import { router } from '../router.js';
+import { pedirEntrada } from '../entrada.js';
 import { toast } from './Toast.js';
 import { heart } from './icons.js';
 
-/** Cache curto dos ids favoritados do utilizador (uma fetch por página). */
+/** Ids favoritados e o token a que pertencem: outra conta nunca vê os desta. */
 let favIdsCache = null;
 
 export const invalidateFavoritesCache = () => { favIdsCache = null; };
@@ -23,18 +23,33 @@ const setActive = (btn, active) => {
   btn.setAttribute('aria-pressed', String(active));
 };
 
+/** Avisa a página (ex.: Favoritos) de que o conjunto mudou. */
+const avisar = () => document.dispatchEvent(new CustomEvent('favoritos-mudaram'));
+
+/** Repõe um favorito acabado de tirar. */
+const anularRemocao = async (pid) => {
+  try {
+    await api.post('/favorites', { id_produto: pid });
+    favIdsCache = null;
+    document.querySelectorAll(`.btn-fav[data-produto="${pid}"]`).forEach((b) => setActive(b, true));
+    avisar();
+  } catch {
+    toast.error('Não foi possível repor o favorito.');
+  }
+};
+
 const toggleFavorite = async (e, btn) => {
   e.preventDefault();
   e.stopPropagation();
 
-  if (!auth.isAuthenticated()) {
-    toast.info('Entra na tua conta para guardar favoritos.');
-    router.navigate('/login');
-    return;
-  }
-
   const pid = Number(btn.dataset.produto);
   const wasActive = btn.classList.contains('btn-fav--active');
+  const accao = { tipo: 'favorito', id: pid, nome: btn.dataset.nome, remover: wasActive };
+
+  if (!auth.isAuthenticated()) {
+    pedirEntrada(accao);
+    return;
+  }
 
   // Optimista: actualiza já, reverte se falhar.
   setActive(btn, !wasActive);
@@ -42,15 +57,20 @@ const toggleFavorite = async (e, btn) => {
   try {
     if (wasActive) {
       await api.delete(`/favorites/${pid}`);
-      toast.success('Removido dos favoritos.');
+      toast.success('Removido dos favoritos.', { texto: 'Anular', aoClicar: () => anularRemocao(pid) });
     } else {
       await api.post('/favorites', { id_produto: pid });
       toast.success('Adicionado aos favoritos.');
     }
     favIdsCache = null;
+    avisar();
   } catch (err) {
     setActive(btn, wasActive);
     favIdsCache = null;
+    if (err.status === 401) {
+      pedirEntrada(accao, { expirada: true });
+      return;
+    }
     toast.error('Não foi possível actualizar os favoritos.');
   }
 };
@@ -59,8 +79,11 @@ const toggleFavorite = async (e, btn) => {
 const loadFavoriteIds = async () => {
   if (!auth.isAuthenticated()) return new Set();
   try {
-    if (!favIdsCache) favIdsCache = new Set((await api.get('/favorites/ids')).data || []);
-    return favIdsCache;
+    const token = auth.getToken();
+    if (favIdsCache?.token !== token) {
+      favIdsCache = { token, ids: new Set((await api.get('/favorites/ids')).data || []) };
+    }
+    return favIdsCache.ids;
   } catch {
     return new Set();
   }
@@ -78,6 +101,7 @@ export const createFavoriteButton = async (idProduto, nome) => {
   btn.type = 'button';
   btn.className = 'btn-fav';
   btn.dataset.produto = String(idProduto);
+  btn.dataset.nome = nome;
   btn.setAttribute('aria-label', `Guardar ${nome} nos favoritos`);
   btn.innerHTML = heart;
   setActive(btn, ids.has(idProduto));

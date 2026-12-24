@@ -8,6 +8,7 @@
 import { api }         from '../api.js';
 import { auth }        from '../auth.js';
 import { router }      from '../router.js';
+import { pedirEntrada } from '../entrada.js';
 import { toast }       from '../components/Toast.js';
 import { productCardsHtml } from '../components/ProductCard.js';
 import { decorateProductCards } from '../components/FavoriteButton.js';
@@ -194,7 +195,7 @@ export default class StorePage {
 
   bindReviewOpenButton() {
     this.container.querySelector('#btn-open-review')?.addEventListener('click', () => {
-      if (!auth.isAuthenticated()) { router.navigate('/login'); return; }
+      if (!auth.isAuthenticated()) { pedirEntrada(); return; }
       const form = this.container.querySelector('#review-form');
       if (form) form.hidden = !form.hidden;
     });

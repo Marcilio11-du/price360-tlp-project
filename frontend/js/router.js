@@ -8,17 +8,18 @@
  *   /produtos   → ProductsPage
  *   /login      → LoginPage
  *   /produto    → ProductDetailPage
- *   /lista      → ShoppingListPage  (requer auth)
+ *   /lista, /favoritos, /alertas → Guardados (requer auth)
  *   /admin      → AdminDashboardPage (requer admin)
  */
 
 import { auth } from './auth.js';
+import { eRotaDeEntrada, esquecerPendente, guardarPendente, lerPendente } from './pendente.js';
 
 /** @type {Object.<string, function(HTMLElement): Promise<void>|void>} */
 const routes = {};
 
 /** Rotas que requerem utilizador autenticado */
-const protectedRoutes = ['/lista', '/profile', '/alertas', '/favoritos'];
+const protectedRoutes = ['/lista', '/favoritos', '/alertas', '/guardados', '/profile'];
 
 /** Rotas que requerem role 'admin' */
 const adminRoutes = ['/admin'];
@@ -32,6 +33,12 @@ const TITULO = document.title;
  */
 const posicoes = new Map();
 let chaveActual = null;
+/** Última página fora do login e do registo, para lá voltar depois de entrar. */
+let ultimaPagina = null;
+const paginaActual = () => ({
+  destino: router.getCurrentRoute(),
+  posicao: window.navigation?.currentEntry?.key,
+});
 const novaChave = () => `${Date.now()}-${Math.random()}`;
 
 export const router = {
@@ -46,12 +53,15 @@ export const router = {
 
   /**
    * Navega para o path dado, actualizando o hash da URL.
-   * @param {string} path - Ex: '/produtos' ou '/produtos?q=arroz'
+   * @param {string}  path         - Ex: '/produtos' ou '/produtos?q=arroz'
+   * @param {boolean} [substituir] - true: a página actual sai do histórico
    */
-  navigate(path) {
+  navigate(path, substituir = false) {
     const [rawPath, query = ''] = String(path || '/').split('?');
     const normalizedPath = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
-    window.location.hash = `#${normalizedPath}${query ? `?${query}` : ''}`;
+    const hash = `#${normalizedPath}${query ? `?${query}` : ''}`;
+    if (substituir) window.location.replace(hash);
+    else window.location.hash = hash;
   },
 
   /**
@@ -62,10 +72,11 @@ export const router = {
   updateUrl(path, substituir = false) {
     if (substituir) {
       history.replaceState(history.state, '', `#${path}`);
-      return;
+    } else {
+      chaveActual = novaChave();
+      history.pushState({ chave: chaveActual }, '', `#${path}`);
     }
-    chaveActual = novaChave();
-    history.pushState({ chave: chaveActual }, '', `#${path}`);
+    ultimaPagina = paginaActual();
   },
 
   /**
@@ -79,6 +90,20 @@ export const router = {
       return basePath.slice(0, -1);
     }
     return basePath.startsWith('/') ? basePath : `/${basePath}`;
+  },
+
+  /** A página actual precisa de sessão? */
+  requerSessao() {
+    return [...protectedRoutes, ...adminRoutes].includes(this.getCurrentPath());
+  },
+
+  /**
+   * Devolve a rota actual com a query string.
+   * @returns {string}  Ex: '/produto?id=3'
+   */
+  getCurrentRoute() {
+    const query = window.location.hash.split('?')[1];
+    return `${this.getCurrentPath()}${query ? `?${query}` : ''}`;
   },
 
   /**
@@ -99,13 +124,23 @@ export const router = {
     const path = this.getCurrentPath();
 
     // --- Protecção de rotas ---
-    if (protectedRoutes.includes(path) && !auth.isAuthenticated()) {
-      this.navigate('/login');
+    if (this.requerSessao() && !auth.isAuthenticated()) {
+      guardarPendente({ destino: this.getCurrentRoute() });
+      // Substitui: senão, Voltar no login caía aqui e regressava ao login
+      this.navigate('/login', true);
       return;
     }
     if (adminRoutes.includes(path) && !auth.isAdmin()) {
       this.navigate('/');
       return;
+    }
+
+    if (!eRotaDeEntrada(path)) {
+      // Quem desiste de entrar e continua a navegar desistiu também da acção
+      esquecerPendente();
+      ultimaPagina = paginaActual();
+    } else if (!lerPendente() && ultimaPagina && ultimaPagina.destino !== '/') {
+      guardarPendente(ultimaPagina);
     }
 
     const handler = routes[path] || routes['/404'];

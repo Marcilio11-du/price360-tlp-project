@@ -80,6 +80,12 @@ const request = async (method, endpoint, body = null, options = {}) => {
         error.status = response.status;
         error.details = data.details;
         error.apiBase = base;
+        // Sessão recusada pelo servidor. Se entretanto alguém voltou a entrar,
+        // a resposta é do token antigo e não termina a sessão nova.
+        if (response.status === 401 && token && token === auth.getToken()) {
+          auth.logout({ redirect: false });
+          window.dispatchEvent(new CustomEvent('sessao-expirada'));
+        }
         // Um 404 com a forma da nossa API é a resposta certa ("não existe"),
         // não uma base errada: não se tenta a seguinte.
         error.definitivo = isJson && looksLikeApiResponse(data);
