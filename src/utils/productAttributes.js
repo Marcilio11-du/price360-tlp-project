@@ -133,9 +133,12 @@ const MODIFICADORES_DE_COR = new Set(('escuro escura claro clara profundo profun
   + 'sage celeste ceu sky natural deserto desert light dark intenso jet icy gelo meia noite espacial space '
   + 'awesome').split(' '));
 
-/** Artigos em que cores diferentes são variantes do mesmo produto. */
+/**
+ * Artigos em que cores diferentes são variantes do mesmo produto. Os teclados
+ * ficam de fora: a referência também distingue a disposição das teclas (PT, FR).
+ */
 const TIPOS_COM_COR_LIVRE = new Set(['telemovel', 'tablet', 'portatil', 'smartwatch', 'fones', 'coluna',
-  'powerbank', 'cabo', 'carregador', 'rato', 'teclado', 'capa', 'consola']);
+  'powerbank', 'cabo', 'carregador', 'rato', 'capa', 'consola']);
 /** Artigos em que o nome cita modelos de OUTROS aparelhos (compatibilidade). */
 const TIPOS_ACESSORIO = new Set(['pelicula', 'capa', 'cabo', 'carregador', 'adaptador', 'suporte', 'bolsa',
   'toner', 'tinteiro', 'fita', 'kit', 'extensor', 'acessorio']);
@@ -300,8 +303,28 @@ function lerCor(nome) {
   if (fim < 0) return null;
   let inicio = fim;
   while (inicio > 0 && eCor[inicio - 1]) inicio--;
-  return originais.slice(inicio, fim + 1)
-    .map((p) => p[0].toUpperCase() + p.slice(1).toLowerCase()).join(' ');
+  return formatarCor(originais.slice(inicio, fim + 1).join(' '));
+}
+
+/** "AZUL ESCURO" → "Azul Escuro" */
+const formatarCor = (cor) => String(cor).split(/\s+/).filter(Boolean)
+  .map((p) => p[0].toUpperCase() + p.slice(1).toLowerCase()).join(' ');
+
+/** Só nestes o nome do produto fica melhor sem a cor de uma das ofertas. */
+const TIPOS_COM_NOME_SEM_COR = new Set(['telemovel', 'tablet', 'portatil', 'smartwatch', 'fones', 'coluna']);
+
+/**
+ * Nome do produto sem a cor no fim: "Galaxy A17 128GB – Preto" → "Galaxy A17 128GB".
+ * O produto junta várias cores; a de cada oferta fica em Produto_Loja.cor.
+ */
+function retirarCorDoNome(nome, tipo) {
+  if (!TIPOS_COM_NOME_SEM_COR.has(tipo)) return nome;
+  const partes = [...String(nome).matchAll(/[\p{L}\p{N}]+/gu)];
+  const eCor = posicoesDeCor(partes.map((m) => chave(m[0])));
+  let i = partes.length;
+  while (i > 0 && eCor[i - 1]) i--;
+  if (i === partes.length || i < 2) return nome;
+  return nome.slice(0, partes[i].index).replace(/[\s,;(–—-]+$/u, '');
 }
 
 /** Modelo de telemóvel Samsung/Apple a partir de regras próprias. */
@@ -493,10 +516,17 @@ function extrairAtributos(entrada) {
   return a;
 }
 
+/** Versões antigas gravavam as duas primeiras palavras do nome como marca. */
+const marcaImprovisada = (nome, marca) =>
+  marca === String(nome).split(' ').slice(0, 2).join(' ')
+  && marca !== formatarMarca(detectarMarca(simplificar(marca)));
+
 module.exports = {
   extrairAtributos,
-  detectarMarca: (nome) => detectarMarca(antesDePara(simplificar(nome))),
+  marcaImprovisada,
   formatarMarca,
+  retirarCorDoNome,
+  formatarCor,
   TIPOS_COM_COR_LIVRE,
   CONSUMIVEIS,
 };

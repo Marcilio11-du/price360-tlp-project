@@ -64,7 +64,12 @@ const diferentes = (x, y) => x !== null && y !== null && x !== y;
 function encontrarConflito(entradaA, entradaB) {
   const a = comoAtributos(entradaA);
   const b = comoAtributos(entradaB);
-  for (const campo of ['tipo', 'marca', 'modelo', 'ram', 'armazenamento', 'rede', 'processador', 'condicao', 'conjunto']) {
+  // As lojas chamam "TV" ou "Monitor" ao mesmo painel: aí decide a referência.
+  const ecras = ['tv', 'monitor', 'monitor_interactivo'];
+  const mesmoEcra = ecras.includes(a.tipo) && ecras.includes(b.tipo)
+    && a.marca === b.marca && a.referencia?.length >= 8 && a.referencia === b.referencia;
+  if (!mesmoEcra && diferentes(a.tipo, b.tipo)) return 'tipo';
+  for (const campo of ['marca', 'modelo', 'ram', 'armazenamento', 'rede', 'processador', 'condicao', 'conjunto']) {
     if (diferentes(a[campo], b[campo])) return campo;
   }
   // As lojas arredondam o ecrã (13" / 13,6"); 55" e 65" nunca passam daqui.
