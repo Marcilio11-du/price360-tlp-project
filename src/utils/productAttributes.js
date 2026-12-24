@@ -386,9 +386,9 @@ function normalizarCodigo(codigo, tipo) {
   // Apple: "MXP63ZM/A" é o MXP63 vendido noutro país. Nos computadores e teclados
   // o sufixo diz também a disposição das teclas, por isso fica.
   if (!TIPOS_COM_TECLAS.has(tipo)) c = c.replace(/^(M[A-Z0-9]{4})[A-Z]{1,2}\/[A-Z]$/, '$1');
-  c = c
-    .replace(/(\d)[.,](?=\d)/g, '$1P') // "DC12V-1.2A" não é "DC12V-12A"
-    .replace(/[^A-Z0-9]/g, '');
+  // "DC12V-1.2A" não é "DC12V-12A"; já "36.000" é só um número.
+  if (/[A-Z]/.test(c)) c = c.replace(/(\d)[.,](?=\d)/g, '$1P');
+  c = c.replace(/[^A-Z0-9]/g, '');
   if (tipo === 'tv') {
     // LG: "OLED55C66LA" é o OLED55C6 e "55NU830B6LA" é o 55NU830, com sufixo de região.
     c = c.replace(/^(OLED\d{2}[A-Z]\d)\d[A-Z]{2}$/, '$1')
