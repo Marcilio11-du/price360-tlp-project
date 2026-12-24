@@ -215,6 +215,42 @@ describe('autorização', { skip: !temBD && 'TEST_DB_PORT não definido' }, () =
     assert.equal((await entrar(novo)).status, 200);
   });
 
+  test('mudar a própria palavra-passe exige a actual', async () => {
+    const u = await registar('passe', { municipio_preferencial: 'Viana' });
+    assert.equal((await naBD(u.id)).municipio_preferencial, 'Viana');
+    const nova = 'palavra-passe-2';
+    const mudar = (quem, id, corpo) => pedir('PUT', `/users/${id}`, { token: quem.token, corpo });
+
+    const antes = (await naBD(u.id)).palavra_passe;
+    for (const extra of [{}, { palavra_passe_actual: '' }, { palavra_passe_actual: 'errada-123' }, { palavra_passe_actual: ['x'] }]) {
+      const r = await mudar(u, u.id, { palavra_passe: nova, p_nome: 'Mudado', ...extra });
+      assert.equal(r.status, 400, JSON.stringify(extra));
+    }
+    let guardado = await naBD(u.id);
+    assert.deepEqual([guardado.palavra_passe, guardado.p_nome], [antes, 'passe']);
+
+    assert.equal((await mudar(u, u.id, { palavra_passe: nova, palavra_passe_actual: PASSE })).status, 200);
+    assert.equal((await entrar(u.email)).status, 401);
+    assert.equal((await entrar(u.email, nova)).status, 200);
+
+    // O admin repõe a de outra pessoa, mas a dele também pede a actual
+    assert.equal((await mudar(admin, u.id, { palavra_passe: PASSE })).status, 200);
+    assert.equal((await mudar(admin, admin.id, { palavra_passe: nova })).status, 400);
+
+    // Conta criada com o Google: a palavra-passe aleatória não se contorna
+    await db.query("INSERT INTO Utilizador_OAuth (id_utilizador, provider, provider_user_id) VALUES (?, 'google', ?)", [u.id, `g${sufixo}`]);
+    const perfilSocial = (await pedir('GET', `/users/${u.id}`, { token: u.token })).corpo.data;
+    assert.deepEqual(perfilSocial.login_social, ['google']);
+    assert.equal((await mudar(u, u.id, { palavra_passe: nova })).status, 400);
+  });
+
+  test('o nome de quem se regista não leva HTML para o email', async () => {
+    const u = await registar('html');
+    await db.query("UPDATE Utilizador SET p_nome = '<a href=x>clica</a>' WHERE id = ?", [u.id]);
+    await pedir('PUT', `/users/${u.id}`, { token: u.token, corpo: { email: `html2.${sufixo}@teste.ao` } });
+    assert.ok(!enviados.at(-1).html.includes('<a href=x>'));
+  });
+
   test('avatar: só o próprio ou admin, e o caminho não é editável', async () => {
     const enviar = (token) => {
       const corpo = new FormData();

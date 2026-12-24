@@ -636,6 +636,8 @@ export default class AdminDashboardPage {
   _showUserForm(main, user) {
     const wrapper = main.querySelector('#user-form-wrapper');
     const isEdit  = Boolean(user);
+    // A própria palavra-passe pede a actual, o que só existe no Perfil
+    const eProprio = isEdit && Number(user.id) === Number(auth.getUser()?.id);
 
     wrapper.innerHTML = `
       <div class="admin-inline-form">
@@ -655,7 +657,8 @@ export default class AdminDashboardPage {
           </div>
           <div class="form-group">
             <label>${isEdit ? 'Nova palavra-passe (deixar em branco para manter)' : 'Palavra-passe *'}</label>
-            <input id="uf-pass" type="password" placeholder="${isEdit ? 'Nova palavra-passe...' : 'Mínimo 6 caracteres'}" />
+            <input id="uf-pass" type="password" autocomplete="new-password" ${eProprio ? 'disabled' : ''}
+              placeholder="${eProprio ? 'A tua muda-se no Perfil' : isEdit ? 'Nova palavra-passe...' : 'Mínimo 8 caracteres'}" />
           </div>
           <div class="form-group">
             <label>Role</label>

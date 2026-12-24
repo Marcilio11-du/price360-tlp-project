@@ -165,6 +165,7 @@ class ProfilePage {
                     <option value="">Selecciona o género</option>
                     <option value="masculino" ${this.currentUser.genero === 'masculino' ? 'selected' : ''}>Masculino</option>
                     <option value="feminino" ${this.currentUser.genero === 'feminino' ? 'selected' : ''}>Feminino</option>
+                    <option value="outro" ${this.currentUser.genero === 'outro' ? 'selected' : ''}>Outro ou prefiro não dizer</option>
                   </select>
                 </div>
               </div>
@@ -205,10 +206,10 @@ class ProfilePage {
                   id="profile-municipio-preferencial"
                   name="municipio_preferencial"
                   value="${escapeHtml(this.currentUser.municipio_preferencial || '')}"
-                  placeholder="Ex.: Lisboa, Porto, Braga..."
+                  placeholder="Ex.: Viana, Belas, Lubango"
                   autocomplete="off" />
                 <small class="form-help">
-                  Esta preferência será usada para filtrar lojas e preços mais próximos de ti.
+                  Com preços parecidos, recomendamos a loja que fica neste município.
                 </small>
               </div>
             </form>
@@ -224,6 +225,31 @@ class ProfilePage {
                 Cancelar
               </button>
             </div>
+          </section>
+
+          <!-- Palavra-passe: formulário à parte, com o seu próprio botão -->
+          <section class="profile-section profile-data-section">
+            <h2 class="profile-section__title">Palavra-passe</h2>
+            ${this.currentUser.login_social?.length ? `
+              <p class="form-help">Entras com ${this.currentUser.login_social.map((p) => (p === 'apple' ? 'a Apple' : 'o Google')).join(' ou ')}.
+                Só podes mudar a palavra-passe se já tinhas criado uma no Xé Preço.</p>` : ''}
+            <form class="profile-form" id="password-form">
+              <input type="text" autocomplete="username" value="${escapeHtml(this.currentUser.email)}" hidden>
+              <div class="profile-form-row">
+                <div class="form-group profile-form-group">
+                  <label for="profile-pass-actual">Palavra-passe actual</label>
+                  <input type="password" id="profile-pass-actual" name="palavra_passe_actual"
+                         autocomplete="current-password" required>
+                </div>
+                <div class="form-group profile-form-group">
+                  <label for="profile-pass-nova">Palavra-passe nova</label>
+                  <input type="password" id="profile-pass-nova" name="palavra_passe"
+                         autocomplete="new-password" minlength="8" required>
+                  <small class="form-help">Pelo menos 8 caracteres.</small>
+                </div>
+              </div>
+              <button class="btn btn--outline">Mudar palavra-passe</button>
+            </form>
           </section>
 
         </div>
@@ -280,6 +306,11 @@ class ProfilePage {
     removeAvatarBtn?.addEventListener("click", (e) => {
       e.preventDefault();
       this.handleRemoveAvatar();
+    });
+
+    this.container.querySelector("#password-form")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      this.handleChangePassword(e.currentTarget);
     });
 
     // Guardar Perfil (dados pessoais + preferências)
@@ -454,6 +485,21 @@ class ProfilePage {
     } catch (error) {
       console.error("Erro ao remover avatar:", error);
       toast.error(error.message || "Falha ao remover avatar.");
+    }
+  }
+
+  /** Muda a palavra-passe; a API confirma a actual. */
+  async handleChangePassword(form) {
+    const btn = form.querySelector('button');
+    btn.disabled = true;
+    try {
+      await api.put(`/users/${this.currentUser.id}`, Object.fromEntries(new FormData(form)));
+      form.reset();
+      toast.success('Palavra-passe mudada.');
+    } catch (error) {
+      toast.error(error.details?.[0] || error.message || 'Não foi possível mudar a palavra-passe.');
+    } finally {
+      btn.disabled = false;
     }
   }
 

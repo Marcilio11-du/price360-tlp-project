@@ -220,6 +220,7 @@ const createUser = async (userData) => {
         u_nome,
         rua,
         municipio,
+        municipio_preferencial,
         email,
         data_nascimento,
         palavra_passe,
@@ -231,7 +232,7 @@ const createUser = async (userData) => {
         email_verificacao_expira_em
       )
     VALUES
-      (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `;
 
   const params = [
@@ -239,6 +240,7 @@ const createUser = async (userData) => {
     userData.u_nome,
     userData.rua,
     userData.municipio,
+    userData.municipio_preferencial || null,
     userData.email,
     userData.data_nascimento,
     userData.palavra_passe,
@@ -393,7 +395,22 @@ const updateUserAvatar = async (id, avatarPath) => {
   return result.affectedRows;
 };
 
+/**
+ * Contas externas ligadas ao utilizador.
+ *
+ * @param {number} id
+ * @returns {Promise<string[]>} Ex.: ['google']
+ */
+const getSocialProviders = async (id) => {
+  const [rows] = await db.execute(
+    "SELECT provider FROM Utilizador_OAuth WHERE id_utilizador = ? ORDER BY provider",
+    [id],
+  );
+  return rows.map(({ provider }) => provider);
+};
+
 module.exports = {
+  getSocialProviders,
   toPublicUser,
   getAllUsers,
   getAllActiveUsers,
