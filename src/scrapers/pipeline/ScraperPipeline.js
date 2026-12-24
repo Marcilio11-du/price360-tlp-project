@@ -21,7 +21,7 @@ const semUpserts = () => ({
 
 class ScraperPipeline {
   constructor(options = {}) {
-    this.parallelLimit = options.parallelLimit || 2; // Max 2 scrapers simultâneos
+    this.parallelLimit = options.parallelLimit || 5; // Lojas em simultâneo (cada uma tem o seu próprio ritmo)
     this.batchSize = options.batchSize || 50;
     this.maxProductsPerScraper = options.maxProductsPerScraper || 1000;
     this.pausaEntreTermos = options.pausaEntreTermos ?? PAUSA_ENTRE_TERMOS_MS;
@@ -116,32 +116,19 @@ class ScraperPipeline {
    */
   async executeScrapersParallel(activeScrapers, termosBusca) {
     const resultados = {};
+    const fila = [...activeScrapers];
 
-    // Criar filas de execução respeitando parallelLimit
-    for (let i = 0; i < activeScrapers.length; i += this.parallelLimit) {
-      const batch = activeScrapers.slice(i, i + this.parallelLimit);
-      const promises = batch.map(config => 
-        this.executeSingleScraper(config, termosBusca).then(result => ({
-          ...result,
-          codigo: config.codigo
-        }))
-      );
-
-      const batchResults = await Promise.allSettled(promises);
-
-      batchResults.forEach(result => {
-        if (result.status === 'fulfilled') {
-          resultados[result.value.codigo] = result.value;
-        } else {
-          console.error('Erro em execução de scraper:', result.reason);
+    // Cada vaga livre pega logo na loja seguinte: uma loja lenta não atrasa as outras.
+    const trabalhar = async () => {
+      for (let config = fila.shift(); config; config = fila.shift()) {
+        try {
+          resultados[config.codigo] = { ...await this.executeSingleScraper(config, termosBusca), codigo: config.codigo };
+        } catch (error) {
+          console.error('Erro em execução de scraper:', error);
         }
-      });
-
-      // Pequena pausa entre batches para não sobrecarregar
-      if (i + this.parallelLimit < activeScrapers.length) {
-        await this.delay(1000);
       }
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(this.parallelLimit, fila.length) }, trabalhar));
 
     return resultados;
   }
