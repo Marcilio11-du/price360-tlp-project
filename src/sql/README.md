@@ -9,7 +9,7 @@ Este diretório contém o registo das **lojas reais** do projecto.
 
 - **seed-database.js** — Regista as lojas reais (NCR, Buitanda)
   e os seus sites oficiais em `Link_Loja`.
-- **create-admin.js** — Cria um utilizador administrador.
+- **create-admin.js** — Cria um utilizador administrador: `ADMIN_EMAIL=... ADMIN_PASS=... node src/sql/create-admin.js`.
 - `product_table.sql`, `store_product_table.sql`, `user_table.sql` — Referência
   do schema (o schema real é validado automaticamente pelo `initDatabase.js` no
   arranque do servidor).
