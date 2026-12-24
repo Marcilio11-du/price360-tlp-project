@@ -13,16 +13,20 @@
  *     scraperClass: Class,
  *     ativo: boolean,
  *     categorias: ['cat1', 'cat2'],  // Categorias que a loja vende
- *     intervaloExecucao: 'daily'      // Frequência de atualização
+ *     intervaloExecucao: 'daily',     // Frequência de atualização
+ *     maxPaginas: 60                  // Opcional: tecto de pedidos por execução (modo catálogo)
  *   }
  * }
  */
 
 const NcrScraper = require('../stores/NcrScraper');
 const BuitandaScraper = require('../stores/BuitandaScraper');
+const BestMarketScraper = require('../stores/BestMarketScraper');
+const ItecScraper = require('../stores/ItecScraper');
+const IshopScraper = require('../stores/IshopScraper');
 
-// Só entram aqui lojas que respondem. A MultiTek saiu (403, challenge Cloudflare)
-// e a iTec está fora até o scraper ser reescrito (a loja usa CS-Cart, não WooCommerce).
+// Só entram aqui lojas que respondem e permitem a recolha. De fora: MultiTek e
+// ELETROPANGA (403, challenge Cloudflare) e SISTEC (API assinada, 401).
 const SCRAPER_CONFIG = {
   ncr: {
     nome: 'NCR Angola',
@@ -52,6 +56,54 @@ const SCRAPER_CONFIG = {
     horaExecucao: '03:15',
     descricao: 'Plataforma de e-commerce com foco em eletrônicos',
     ativo_desde: '2024-01-01'
+  },
+
+  bestmarket: {
+    nome: 'BestMarket',
+    codigo: 'bestmarket',
+    url: 'https://bestmarket.co.ao',
+    scraperClass: BestMarketScraper,
+    ativo: true,
+    maxPaginas: 40,
+    categoria_principal: 'Electrodomésticos',
+    categorias: ['Electrodomésticos', 'Televisores', 'Áudio', 'Telemóveis', 'Acessórios'],
+    prioridade: 3,
+    intervaloExecucao: 'daily',
+    horaExecucao: '03:00',
+    descricao: 'Electrodomésticos, TV e Apple (WooCommerce Store API, por catálogo)',
+    ativo_desde: '2026-12-24'
+  },
+
+  itec: {
+    nome: 'iTec',
+    codigo: 'itec',
+    url: 'https://itec.co.ao',
+    scraperClass: ItecScraper,
+    ativo: true,
+    maxPaginas: 60,
+    categoria_principal: 'Informática',
+    categorias: ['Informática', 'Telemóveis', 'Monitores', 'Impressão', 'Redes', 'Energia'],
+    prioridade: 4,
+    intervaloExecucao: 'daily',
+    horaExecucao: '03:00',
+    descricao: 'Informática e consumíveis (CS-Cart, por páginas de categoria)',
+    ativo_desde: '2026-12-24'
+  },
+
+  ishop: {
+    nome: 'iShop Angola',
+    codigo: 'ishop',
+    url: 'https://ishop.co.ao',
+    scraperClass: IshopScraper,
+    ativo: true,
+    maxPaginas: 400,
+    categoria_principal: 'Apple',
+    categorias: ['Telemóveis', 'Computadores', 'Tablets', 'Smartwatches', 'Áudio'],
+    prioridade: 5,
+    intervaloExecucao: 'daily',
+    horaExecucao: '03:00',
+    descricao: 'Revendedor Apple (PrestaShop, por catálogo; cerca de 8 minutos)',
+    ativo_desde: '2026-12-24'
   }
 };
 
@@ -92,7 +144,9 @@ function instantiateScraper(codigo) {
   if (!config || !config.ativo) return null;
 
   const { nome, scraperClass, url } = config;
-  return new scraperClass(nome, codigo, url);
+  const scraper = new scraperClass(nome, codigo, url);
+  if (config.maxPaginas) scraper.maxPaginas = config.maxPaginas;
+  return scraper;
 }
 
 module.exports = {

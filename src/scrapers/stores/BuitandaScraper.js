@@ -7,6 +7,11 @@
 const BaseScraper = require('../base/BaseScraper');
 
 const BUITANDA_API = 'https://api-production.buitanda.com/api';
+/** Numeração da própria Buitanda: prefixo do fornecedor ou marca e um número. */
+const RE_SKU_INTERNO = /^(?:(?:SC|HL|EM)-|(?:AD|CC|EWE|KL|LEN|NED|NI|ORM|SQ|TNB|TPL)-\d+$)/i;
+const TAMANHO_PAGINA = 40;
+/** Limite por termo: 4 páginas = 160 produtos. */
+const MAX_PAGINAS = 4;
 
 class BuitandaScraper extends BaseScraper {
   constructor() {
@@ -19,31 +24,35 @@ class BuitandaScraper extends BaseScraper {
         'Accept-Language': 'pt-PT,pt;q=0.9,en-US;q=0.8',
       }
     );
+    this.apiUrl = BUITANDA_API;
   }
 
   /**
-   * Busca produtos na API da Buitanda.
-   * GET /api/products?search={query}&limit=N
+   * Busca produtos na API da Buitanda, página a página.
+   * GET /api/products?search={query}&limit=N&offset=M (o parâmetro `page` é ignorado pela API)
    * @param {string} query
    * @returns {Promise<Array>}
    */
   async searchProduct(query) {
     if (!query?.trim()) { this.log('warn', 'Query vazia'); return []; }
 
-    const url = `${BUITANDA_API}/products?search=${encodeURIComponent(query)}&limit=40&page=1`;
-    this.log('info', `Buscando: "${query}"`, { url });
-
-    const data = await this.fetchWithRetry(url);
-    const items = this.exigirArray(data?.data?.data, 'data.data');
+    this.log('info', `Buscando: "${query}"`);
     const products = [];
     const seen = new Set();
 
-    for (const p of items) {
-      const oferta = this.converterProduto(p);
-      // Evitar duplicados por URL
-      if (!oferta || seen.has(oferta.url)) continue;
-      seen.add(oferta.url);
-      products.push(oferta);
+    for (let pagina = 0; pagina < MAX_PAGINAS; pagina++) {
+      const url = `${this.apiUrl}/products?search=${encodeURIComponent(query)}&limit=${TAMANHO_PAGINA}&offset=${pagina * TAMANHO_PAGINA}`;
+      const data = await this.fetchWithRetry(url);
+      const items = this.exigirArray(data?.data?.data, 'data.data');
+
+      for (const p of items) {
+        const oferta = this.converterProduto(p);
+        // Evitar duplicados por URL
+        if (!oferta || seen.has(oferta.url)) continue;
+        seen.add(oferta.url);
+        products.push(oferta);
+      }
+      if (items.length < TAMANHO_PAGINA) break;
     }
 
     this.log('info', 'Busca completa', { query, total: products.length });
@@ -79,12 +88,12 @@ class BuitandaScraper extends BaseScraper {
 
 /**
  * O SKU da Buitanda é quase sempre a referência do fabricante, por vezes com um
- * prefixo do fornecedor ("ST-CZ130A" → "CZ130A"). Os SKU "SC-27", "HL-410" ou
- * "EM-8708" são numeração interna e não identificam o modelo.
+ * prefixo do fornecedor ("ST-CZ130A" → "CZ130A"). Os SKU "SC-27", "HL-410",
+ * "EM-8708" ou "TPL-1130" são numeração interna e não identificam o modelo.
  */
 function referenciaDoFabricante(sku) {
   const limpo = String(sku || '').trim().replace(/^(?:ST|COT|SILV|ICC|ON)-/i, '').replace(/-buitanda$/i, '');
-  return /^(?:SC|HL|EM)-/i.test(limpo) ? null : limpo || null;
+  return RE_SKU_INTERNO.test(limpo) ? null : limpo || null;
 }
 
 module.exports = BuitandaScraper;

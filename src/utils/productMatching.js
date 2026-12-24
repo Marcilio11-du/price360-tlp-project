@@ -101,11 +101,28 @@ function mesmoCodigoComRegiao(c1, c2) {
  * (dois portáteis HP com o mesmo nome e part numbers diferentes).
  */
 function referenciasIncompativeis(a, b) {
-  if (!a.referencia || !b.referencia || a.referencia === b.referencia) return false;
+  const [refA, refB] = [a, b].map((x) => x.referencia || x.referenciaCurta);
+  if (!refA || !refB || refA === refB) return false;
   if (TIPOS_COM_COR_LIVRE.has(a.tipo ?? b.tipo)) {
     return a.tipo === 'portatil' && a.marca !== 'apple';
   }
   return true;
+}
+
+/** Aparelhos em que o código também muda com a região ("SM-A175FZKNAFB" / "…AFA"). */
+const TIPOS_COM_REGIAO = new Set(['telemovel', 'tablet', 'smartwatch', 'portatil']);
+
+/**
+ * Nos artigos em que a cor é livre, part numbers diferentes explicam-se por
+ * cores diferentes. Se a cor é a mesma, são versões diferentes, mesmo com o
+ * nome igual: o rato HP S1000 preto existe como 3CY46PA e como 3CY48PA.
+ */
+function partNumbersIncompativeis(a, b) {
+  if (!TIPOS_COM_COR_LIVRE.has(a.tipo) || TIPOS_COM_REGIAO.has(a.tipo)) return false;
+  if (a.cor === null || a.cor !== b.cor) return false;
+  const [longosA, longosB] = [a, b].map((x) => x.codigos.filter((c) => c.length >= 7));
+  return longosA.length > 0 && longosB.length > 0
+    && !longosA.some((x) => longosB.some((y) => x.startsWith(y) || y.startsWith(x)));
 }
 
 function temCodigoComum(a, b) {
@@ -120,7 +137,7 @@ function temCodigoComum(a, b) {
     // "ZC350" com part numbers ZC36-000C… e ZC36-0M0C… são versões distintas; já
     // "UA75U8000F" está contido nas duas referências regionais e serve de prova.
     const comum = x.length <= y.length ? x : y;
-    return !refsDiferentes || (a.referencia.startsWith(comum) && b.referencia.startsWith(comum));
+    return !refsDiferentes || (a.referencia?.startsWith(comum) && b.referencia?.startsWith(comum));
   }));
 }
 
@@ -144,6 +161,7 @@ function compararProdutos(entradaA, entradaB) {
   }
   if (a.marca && a.tipo && a.marca === b.marca && a.tipo === b.tipo
     && a.referenciaCurta && a.referenciaCurta === b.referenciaCurta) return { igual: true, motivo: 'mesma referência' };
+  if (partNumbersIncompativeis(a, b)) return { igual: false, motivo: 'part number diferente na mesma cor' };
   if (temCodigoComum(a, b)) return { igual: true, motivo: 'mesmo código' };
   if (referenciasIncompativeis(a, b)) return { igual: false, motivo: 'referência diferente' };
   if (a.nomeNormalizado === b.nomeNormalizado) return { igual: true, motivo: 'mesmo nome' };

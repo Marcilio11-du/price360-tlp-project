@@ -22,6 +22,10 @@ const { simplificar } = require('./texto');
  * "Capa Samsung Galaxy A23" é a capa e não o telemóvel.
  */
 const TIPOS = [
+  ['telefone_fixo', /telefones? (?:grand?stream|ip|dect|sip|voip|fixo|sem fios)/],
+  ['pilha', /pilhas?/],
+  ['acessorio', /braceletes?|pulseiras? de (?:nylon|silicone|metal)|cordao de telemovel|starter pack|pack essential|visor de telefone/],
+  ['caixa_tv', /box (?:android )?tv|tv ?box|tv (?:mi )?stick|apple ?tv/],
   ['pelicula', /peliculas?|prote(?:c)?tor(?:es)? (?:de |do )?(?:ecra|tela)|vidro temperado/],
   ['capa', /capas?|cases?|estojo/],
   ['cabo', /cabos?/],
@@ -44,7 +48,7 @@ const TIPOS = [
   ['ponto', /relogio de ponto|terminal (?:de )?(?:ponto|biometrico)/],
   ['smartwatch', /smart ?watch|smart ?band|watch|relogio|pulseira/],
   ['tablet', /tablets?|ipad|galaxy tab|tab/],
-  ['portatil', /computador portatil|pc portatil|laptop|notebook|macbook|chromebook/],
+  ['portatil', /computador portatil|pc portatil|^portatil|laptop|notebook|macbook|chromebook/],
   ['desktop', /computador|desktop|mini pc|imac|workstation|all in one/],
   ['pos', /pos|caixa registradora/],
   ['toner', /toners?/],
@@ -127,10 +131,10 @@ const CORES = new Set(('preto preta pretos pretas black branco branca white azul
   + 'dourada gold roxo roxa purple violeta violet lilas lavanda lavender laranja orange amarelo amarela yellow '
   + 'castanho castanha brown bege beige creme cream titanio titanium turquesa teal navy marinho coral bronze '
   + 'champagne transparente menta mint midnight starlight estelar ultramarine ultramarino antracite ciano cyan '
-  + 'magenta salvia inox').split(' '));
+  + 'magenta salvia inox blush citrus citrico indigo lavander').split(' '));
 /** Só contam como cor ao lado de uma cor ("Azul Escuro", "Mist Blue"). */
 const MODIFICADORES_DE_COR = new Set(('escuro escura claro clara profundo profunda deep cosmico cosmic mist nevoa '
-  + 'sage celeste ceu sky natural deserto desert light dark intenso jet icy gelo meia noite espacial space '
+  + 'sage celeste ceu sky natural deserto desert light dark intenso jet icy gelo meia noite espacial space sideral cloud palido '
   + 'awesome').split(' '));
 
 /**
@@ -157,14 +161,17 @@ const UNIDADES = {
   mm: ['mm', 1], cm: ['mm', 10], m: ['mm', 1000], mt: ['mm', 1000], metros: ['mm', 1000], metro: ['mm', 1000],
   w: ['w', 1], kw: ['w', 1000], va: ['va', 1], kva: ['va', 1000], mah: ['mah', 1], btu: ['btu', 1], btus: ['btu', 1],
   hz: ['hz', 1], mp: ['mp', 1], ppm: ['ppm', 1],
+  'µf': ['uf', 1], 'μf': ['uf', 1], uf: ['uf', 1],
 };
 const RE_MEDIDA = new RegExp(`(?<![a-z0-9.,])(\\d{1,3}(?:[. ]\\d{3})+|\\d+(?:[.,]\\d+)?) ?(${Object.keys(UNIDADES).sort((a, b) => b.length - a.length).join('|')})(?![a-z0-9])`, 'g');
 
 /** Palavras com letras e números que são especificações e não códigos. */
 const RE_ESPECIFICACAO = new RegExp('^(?:'
   + '\\d+(?:gb|tb|mb|mah|wh|w|kw|hz|khz|mhz|ghz|v|va|kva|a|ah|mm|cm|mt?|km|ml|cl|l|lts?|kg|gr?|mg|pol|p|k|mp|mpx|ppm|btus?'
-  + '|rms|gbps|mbps|nits|ssd|hdd|ram|rom|bits?|pcs|un|em1|in1|fps|db|rpm|gsm|th|nd|portas|canais|litros|metros|anos)'
+  + '|rms|[gm]bps|[gm]bs|gbits?|dpi|cd|nits|ssd|hdd|ram|rom|bits?|pcs|un|nm|awg|lcd|grs|vac|vdc|tws|em1|in1|fps|db|rpm|gsm|th|nd|portas|canais|litros|metros|anos)'
   + '|\\d+x\\d+.*|x\\d+'
+  // Classes de Wi-Fi/powerline, gerações e velocidades de memória: há muitos modelos com a mesma.
+  + '|(?:ac|ax|be|av)\\d{3,5}|gen\\d+|cbb\\d+|(?:1[02]\\d00|2[1-9]\\d\\d|3200)(?:aa|[ylrv])'
   + '|(?:hdr|wifi|usb|usbc|ddr|gddr|lpddr|rtx|gtx|rx|windows|win|w|ip|h|bt|pd|qc|mp|cat|rj|hdmi|type|cl|rs|v)\\d{1,4}[a-z]?'
   + '|(?:core)?(?:i|u|r)[3579]\\d*[a-z]{0,2}|ultra[579].*|ryzen\\d.*|n\\d{2,4}|m[1-5]|2k|4k|8k|[2345]g'
   + ')$');
@@ -279,6 +286,8 @@ function lerProcessador(texto) {
   if (m) return `r${m[1]}-${m[2]}`;
   m = /(?<![a-z0-9])m([1-6])(?: (pro|max|ultra))?(?![a-z0-9])/.exec(texto);
   if (m && /mac/.test(texto)) return `m${m[1]}${m[2] ? ` ${m[2]}` : ''}`;
+  // O MacBook Neo só existe com este processador e as lojas não o escrevem.
+  if (/macbook neo/.test(texto)) return 'a18 pro';
   m = /(?<![a-z0-9])(n\d{2,4})(?![a-z0-9])/.exec(texto);
   return m ? m[1] : null;
 }
@@ -338,7 +347,11 @@ function lerModeloConhecido(texto, marca) {
   }
   if (marca !== 'samsung') return null;
   const m = [...texto.matchAll(RE_GALAXY)][0];
-  if (!m) return null;
+  if (!m) {
+    // Só o código: "Galaxy A065FDS" é o A06 (nas séries A/M/F os dois primeiros algarismos).
+    const codigo = /(?<![a-z0-9])(?:sm-?)?([amf]\d{2})[56][a-z]{1,3}(?![a-z0-9])/.exec(texto);
+    return codigo ? { modelo: codigo[1], re: null } : null;
+  }
   const base = m[1] ? `z ${m[1]} ${m[2]}` : m[3] ? `note ${m[4]}` : `${m[5]}${m[6]}`;
   const sufixo = { u: 'ultra', '+': 'plus' };
   const colado = m[7] && m[7] !== 'u' ? m[7] : '';
@@ -362,10 +375,19 @@ function lerRede(texto, referencia, marca, modelo) {
   return '4g';
 }
 
+const TIPOS_COM_TECLAS = new Set(['portatil', 'desktop', 'teclado']);
+
 /** Código sem separadores, sufixo de montagem local (SKD) nem região LG. */
 function normalizarCodigo(codigo, tipo) {
   let c = String(codigo || '').toUpperCase().trim()
     .replace(/[-/ ]SKDC?$/, '')
+    // A JBL aparece com e sem o prefixo do distribuidor ("AJBLT520…" / "JBLT520…").
+    .replace(/^AJBL/, 'JBL');
+  // Apple: "MXP63ZM/A" é o MXP63 vendido noutro país. Nos computadores e teclados
+  // o sufixo diz também a disposição das teclas, por isso fica.
+  if (!TIPOS_COM_TECLAS.has(tipo)) c = c.replace(/^(M[A-Z0-9]{4})[A-Z]{1,2}\/[A-Z]$/, '$1');
+  c = c
+    .replace(/(\d)[.,](?=\d)/g, '$1P') // "DC12V-1.2A" não é "DC12V-12A"
     .replace(/[^A-Z0-9]/g, '');
   if (tipo === 'tv') {
     // LG: "OLED55C66LA" é o OLED55C6 e "55NU830B6LA" é o 55NU830, com sufixo de região.
@@ -501,7 +523,7 @@ function extrairAtributos(entrada) {
     referenciaCurta: /^\d{6,}$/.test(ref) || (ref.length >= 3 && /[A-Z]/.test(ref) && /\d/.test(ref)) ? ref : null,
     codigos: [],
     cor: lerCor(nome || ''),
-    condicao: /recondicionad|refurbish|(?<![a-z])usad[oa]|semi-? ?nov|(?<![a-z])swap|open ?box/.test(texto) ? 'usado' : 'novo',
+    condicao: /recondicionad|refurbish|\(d\)|(?<![a-z])demo(?![a-z])|expositor|(?<![a-z])usad[oa]|semi-? ?nov|(?<![a-z])swap|open ?box/.test(texto) ? 'usado' : 'novo',
     conjunto: /^BUND/i.test(String(referencia || '').trim())
       || / \+ ?(?!(?:cellular|celular|gps|bluetooth|wi-?fi|rom|ssd|hdd|hdmi|usb|ram)(?![a-z]))[a-z]{3,}/.test(texto)
       || /(?<![a-z])(?:oferta|seguro)(?![a-z])/.test(texto),

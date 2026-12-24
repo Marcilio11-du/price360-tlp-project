@@ -9,6 +9,12 @@
  */
 
 const BaseScraper = require('./BaseScraper');
+const { FalhaLojaError } = require('./erros');
+
+/** Máximo aceite pela Store API. */
+const TAMANHO_PAGINA = 100;
+/** Só o que usamos: a resposta fica com menos de metade do tamanho. */
+const CAMPOS = 'id,name,sku,permalink,prices,is_in_stock,low_stock_remaining,images,brands,categories';
 
 class WooCommerceRestScraper extends BaseScraper {
   /**
@@ -50,17 +56,17 @@ class WooCommerceRestScraper extends BaseScraper {
     return quantidade > 0 ? quantidade : 1;
   }
 
-  async searchProduct(query) {
-    if (!query?.trim()) { this.log('warn', 'Query vazia'); return []; }
+  /** O SKU é a referência do fabricante? As lojas que misturam códigos internos redefinem isto. */
+  lerReferencia(sku) {
+    return sku;
+  }
 
-    const url = `${this.storeUrl}/wp-json/wc/store/v1/products?search=${encodeURIComponent(query)}&per_page=40`;
-    this.log('info', `Buscando (WooCommerce REST): "${query}"`, { url });
-
-    const data = this.exigirArray(await this.fetchWithRetry(url), 'a lista de produtos');
-    const products = data.map((p) => this.criarOferta({
+  /** Converte um produto da Store API numa oferta. */
+  converterProduto(p) {
+    return this.criarOferta({
       name: p.name,
       marca: p.brands?.[0]?.name,
-      referencia: p.sku,
+      referencia: this.lerReferencia(p.sku),
       idExterno: p.id,
       price: this.parseApiPrice(p.prices),
       currency: p.prices?.currency_code,
@@ -69,7 +75,36 @@ class WooCommerceRestScraper extends BaseScraper {
       categoria: (p.categories || []).map((c) => c.name).join('/'),
       quantidade: this.lerQuantidade(p),
       source: 'WooCommerce REST',
-    })).filter(Boolean);
+    });
+  }
+
+  /**
+   * Modo catálogo: percorre as categorias da secção, página a página.
+   * @param {{ nome: string, categorias: string[] }} seccao - slugs da loja
+   * @yields {Array<object>} Uma página de ofertas
+   */
+  async *recolherSeccao({ nome, categorias }) {
+    const filtro = `category=${categorias.map(encodeURIComponent).join(',')}`;
+    for (let pagina = 1; this.podePedir(); pagina++) {
+      // Ordem fixa por id: um produto novo a meio não baralha as páginas.
+      const url = `${this.storeUrl}/wp-json/wc/store/v1/products?${filtro}&per_page=${TAMANHO_PAGINA}&page=${pagina}&orderby=id&order=asc&_fields=${CAMPOS}`;
+      const produtos = this.exigirArray(await this.fetchWithRetry(url), 'a página do catálogo');
+      if (pagina === 1 && produtos.length === 0) {
+        throw new FalhaLojaError(this.storeName, `A secção "${nome}" veio vazia: as categorias da loja mudaram?`);
+      }
+      yield produtos.map((p) => this.converterProduto(p)).filter(Boolean);
+      if (produtos.length < TAMANHO_PAGINA) return;
+    }
+  }
+
+  async searchProduct(query) {
+    if (!query?.trim()) { this.log('warn', 'Query vazia'); return []; }
+
+    const url = `${this.storeUrl}/wp-json/wc/store/v1/products?search=${encodeURIComponent(query)}&per_page=40`;
+    this.log('info', `Buscando (WooCommerce REST): "${query}"`, { url });
+
+    const data = this.exigirArray(await this.fetchWithRetry(url), 'a lista de produtos');
+    const products = data.map((p) => this.converterProduto(p)).filter(Boolean);
 
     this.log('info', 'Busca completa', { query, total: products.length });
     return products;
