@@ -1,58 +1,207 @@
 const db = require("../config/db");
 const productModel = require("./productModel");
+const { recomendar, emStock, estaDesactualizada, municipioConhecido } = require("../services/recomendacao");
 
 const PRODUCT_TABLE = process.env.DB_PRODUCT_TABLE || "Produto";
 const CATEGORY_TABLE = process.env.DB_CATEGORY_TABLE || "Categoria";
 const STORE_PRODUCT_TABLE = process.env.DB_STORE_PRODUCT_TABLE || "Produto_Loja";
 const STORE_TABLE = process.env.DB_STORE_TABLE || "Loja";
+const REVIEW_TABLE = process.env.DB_REVIEW_TABLE || "Avaliacao_Loja";
 
-const getComparison = async (idProduto) => {
-  const produto = await productModel.findById(idProduto);
-  if (!produto) return { produto: null, ofertas: [], estatisticas: null };
-  const [rows] = await db.execute(`
-    SELECT pl.id AS id_produto_loja, pl.id_loja, l.nome AS loja_nome, l.municipio,
-      pl.preco, pl.quantidade, pl.link AS produto_url, pl.imagem, pl.updated_at
-    FROM ${STORE_PRODUCT_TABLE} pl INNER JOIN ${STORE_TABLE} l ON l.id = pl.id_loja
-    WHERE pl.id_produto = ? AND pl.deleted_at IS NULL AND l.deleted_at IS NULL
-    ORDER BY pl.preco ASC`, [idProduto]);
-  const ofertas = rows.map((row, index) => ({ ...row, preco: Number(row.preco), disponivel: Number(row.quantidade) > 0, melhor_preco: index === 0 }));
-  if (!ofertas.length) return { produto, ofertas, estatisticas: null };
-  const precos = ofertas.map(({ preco }) => preco);
+/**
+ * Estatísticas de preço. Usa só ofertas em stock; quando não há nenhuma, mostra
+ * os últimos preços conhecidos com `disponivel: false`, zero lojas e sem poupança.
+ */
+const calcularEstatisticas = (ofertas) => {
+  const comPreco = ofertas.filter((o) => o.preco > 0);
+  const compraveis = comPreco.filter(emStock);
+  const disponivel = compraveis.length > 0;
+  const precos = (disponivel ? compraveis : comPreco).map(({ preco }) => preco);
+  if (!precos.length) return null;
   const preco_min = Math.min(...precos), preco_max = Math.max(...precos);
-  return { produto, ofertas, estatisticas: {
+  const poupanca = disponivel ? preco_max - preco_min : 0;
+  return {
     preco_min, preco_max, preco_medio: precos.reduce((a, b) => a + b, 0) / precos.length,
-    poupanca_absoluta: preco_max - preco_min,
-    poupanca_percentual: preco_max > 0 ? ((preco_max - preco_min) / preco_max) * 100 : 0,
-    total_lojas: ofertas.length,
-  }};
+    poupanca_absoluta: poupanca,
+    poupanca_percentual: (poupanca / preco_max) * 100,
+    total_lojas: compraveis.length,
+    disponivel,
+  };
 };
 
-const listGroupedSummary = async (filters = {}) => {
+/** Município preferencial, o único que o utilizador escolheu como tal. */
+const obterMunicipioPreferencial = async (idUtilizador) => {
+  if (!idUtilizador) return null;
+  const [[utilizador]] = await db.execute(
+    "SELECT municipio_preferencial FROM Utilizador WHERE id = ? AND deleted_at IS NULL", [idUtilizador]);
+  return utilizador?.municipio_preferencial || null;
+};
+
+/**
+ * Compara as ofertas activas de um produto e escolhe o top 3.
+ *
+ * @param {number} idProduto
+ * @param {{ idUtilizador?: number|null }} [opcoes] - Utilizador autenticado, se
+ *   houver: o município preferencial dele conta para a recomendação.
+ */
+const getComparison = async (idProduto, { idUtilizador = null } = {}) => {
+  const produto = await productModel.findById(idProduto);
+  const vazio = { ofertas: [], estatisticas: null, top_ofertas: [], total_ofertas: 0, total_elegiveis: 0 };
+  if (!produto) return { produto: null, ...vazio };
+  // `agora` vem da mesma query que as datas: a idade do preço não depende do
+  // fuso horário do servidor da aplicação ser igual ao do MySQL.
+  const [[rows], municipio] = await Promise.all([
+    db.execute(`
+    SELECT pl.id AS id_produto_loja, pl.id_loja, l.nome AS loja_nome, l.municipio, l.endereco,
+      pl.preco, pl.quantidade, pl.link AS produto_url, pl.imagem, pl.updated_at, pl.cor,
+      COALESCE(pl.data_atualizacao, pl.updated_at) AS data_atualizacao,
+      (SELECT AVG(nota) FROM ${REVIEW_TABLE} WHERE id_loja = pl.id_loja AND deleted_at IS NULL) AS avaliacao_media,
+      (SELECT COUNT(*) FROM ${REVIEW_TABLE} WHERE id_loja = pl.id_loja AND deleted_at IS NULL) AS total_avaliacoes,
+      NOW() AS agora
+    FROM ${STORE_PRODUCT_TABLE} pl INNER JOIN ${STORE_TABLE} l ON l.id = pl.id_loja
+    WHERE pl.id_produto = ? AND pl.deleted_at IS NULL AND l.deleted_at IS NULL
+    ORDER BY pl.preco ASC, pl.id ASC`, [idProduto]),
+    obterMunicipioPreferencial(idUtilizador),
+  ]);
+  if (!rows.length) return { produto, ...vazio };
+
+  const agora = rows[0].agora;
+  const melhor = rows.find(emStock);
+  const completas = rows.map(({ agora: _agora, ...row }) => ({
+    ...row,
+    preco: Number(row.preco),
+    avaliacao_media: row.avaliacao_media != null ? Math.round(Number(row.avaliacao_media) * 100) / 100 : null,
+    total_avaliacoes: Number(row.total_avaliacoes),
+    disponivel: Number(row.quantidade) > 0,
+    desactualizada: estaDesactualizada(row, agora),
+    // Nunca uma oferta esgotada: sem stock em lado nenhum, não há melhor preço
+    melhor_preco: row.id_produto_loja === melhor?.id_produto_loja,
+  }));
+  const { elegiveis, top } = recomendar(completas, { agora, municipio });
+
+  return {
+    produto,
+    ofertas: completas.map(({ endereco, ...oferta }) => oferta),
+    estatisticas: calcularEstatisticas(completas),
+    // Sem `quantidade`: há lojas que só publicam escalões (1, 10, 100, 99999)
+    top_ofertas: top.map((o) => ({
+      id_produto_loja: o.id_produto_loja, id_loja: o.id_loja, loja_nome: o.loja_nome,
+      municipio: municipioConhecido(o),
+      preco: o.preco, cor: o.cor, disponivel: o.disponivel,
+      produto_url: o.produto_url, imagem: o.imagem,
+      avaliacao_media: o.avaliacao_media, total_avaliacoes: o.total_avaliacoes,
+      data_atualizacao: o.data_atualizacao,
+      recomendada: o.recomendada, pontuacao: o.pontuacao, motivos: o.motivos,
+    })),
+    total_ofertas: completas.length,
+    total_elegiveis: elegiveis.length,
+  };
+};
+
+/** Condições e parâmetros comuns à listagem agrupada e à sua contagem. */
+const filtrosAgrupados = ({ q, categoriaId }) => {
   const clauses = ["p.deleted_at IS NULL"];
   const params = [];
-  if (filters.q) {
+  if (q) {
     clauses.push("(p.nome LIKE ? OR p.marca LIKE ? OR p.descricao LIKE ? OR c.nome LIKE ?)");
-    params.push(...Array(4).fill(`%${filters.q}%`));
+    params.push(...Array(4).fill(`%${q}%`));
   }
-  if (filters.categoriaId) { clauses.push("p.id_categoria = ?"); params.push(filters.categoriaId); }
+  if (categoriaId) { clauses.push("p.id_categoria = ?"); params.push(categoriaId); }
+  return { where: clauses.join(" AND "), params };
+};
+
+/** Produtos com alguma oferta activa: os únicos que a listagem mostra. */
+const COM_OFERTA = `EXISTS (
+    SELECT 1 FROM ${STORE_PRODUCT_TABLE} pl INNER JOIN ${STORE_TABLE} l ON l.id = pl.id_loja
+    WHERE pl.id_produto = p.id AND pl.deleted_at IS NULL AND l.deleted_at IS NULL)`;
+
+/** Total de produtos da listagem agrupada, para a paginação. */
+const countGroupedSummary = async (filters = {}) => {
+  const { where, params } = filtrosAgrupados(filters);
+  const [[{ total }]] = await db.execute(
+    `SELECT COUNT(*) AS total FROM ${PRODUCT_TABLE} p
+     INNER JOIN ${CATEGORY_TABLE} c ON c.id = p.id_categoria WHERE ${where} AND ${COM_OFERTA}`, params);
+  return Number(total);
+};
+
+/**
+ * Resumo por produto para os cartões, por ordem alfabética.
+ * Preços, `total_lojas` e `top_lojas` só contam ofertas em stock. Se não houver
+ * nenhuma: `disponivel: false`, `total_lojas: 0`, `top_lojas: []` e os preços
+ * trazem o último conhecido, repetido em `ultimo_preco_conhecido`.
+ *
+ * @param {{ q?: string, categoriaId?: string|number, limit?: number, offset?: number }} [filters]
+ *   Sem `limit` devolve todos. `limit` e `offset` têm de ser inteiros já validados.
+ */
+const listGroupedSummary = async (filters = {}) => {
+  let { where, params } = filtrosAgrupados(filters);
+  if (Number.isInteger(filters.limit)) {
+    // Escolhe primeiro os produtos da página: só se agregam as ofertas deles.
+    // LIMIT não aceita parâmetros de forma fiável em prepared statements.
+    const limite = Math.max(0, filters.limit), inicio = Math.max(0, Math.trunc(filters.offset) || 0);
+    const [pagina] = await db.execute(`
+      SELECT p.id FROM ${PRODUCT_TABLE} p INNER JOIN ${CATEGORY_TABLE} c ON c.id = p.id_categoria
+      WHERE ${where} AND ${COM_OFERTA}
+      ORDER BY p.nome ASC, p.id ASC LIMIT ${limite} OFFSET ${inicio}`, params);
+    if (!pagina.length) return [];
+    params = pagina.map(({ id }) => id);
+    where = `p.id IN (${params.map(() => "?").join(", ")})`;
+  }
+  // Dentro de cada produto, posicao 1 é a oferta mais barata em stock ou, sem
+  // stock, a actualizada mais recentemente (o último preço conhecido).
   const [rows] = await db.execute(`
-    SELECT p.id, p.nome, p.marca, p.descricao, p.id_categoria, c.nome AS categoria_nome,
-      MIN(pl.preco) AS preco_min,
-      MAX(pl.preco) AS preco_max,
-      COUNT(DISTINCT pl.id_loja) AS total_lojas,
-      SUM(pl.quantidade) AS quantidade_total,
-      MAX(CASE WHEN pl.imagem IS NOT NULL AND TRIM(pl.imagem) <> '' THEN pl.imagem END) AS imagem
-    FROM ${PRODUCT_TABLE} p INNER JOIN ${CATEGORY_TABLE} c ON c.id = p.id_categoria
-    INNER JOIN ${STORE_PRODUCT_TABLE} pl ON pl.id_produto = p.id AND pl.deleted_at IS NULL
-    WHERE ${clauses.join(" AND ")} GROUP BY p.id ORDER BY p.nome ASC`, params);
-  return rows.map(row => ({
-    ...row,
-    preco_min: Number(row.preco_min),
-    preco_max: Number(row.preco_max),
-    total_lojas: Number(row.total_lojas),
-    quantidade_total: Number(row.quantidade_total),
-    imagem: row.imagem || null,
-  }));
+    WITH activas AS (
+      SELECT pl.id_produto, pl.id_loja, l.nome AS loja_nome, pl.preco, pl.quantidade, pl.imagem,
+        (pl.quantidade > 0 AND pl.preco > 0) AS em_stock,
+        COALESCE(pl.data_atualizacao, pl.updated_at) AS actualizada
+      FROM ${STORE_PRODUCT_TABLE} pl
+      INNER JOIN ${PRODUCT_TABLE} p ON p.id = pl.id_produto
+      INNER JOIN ${CATEGORY_TABLE} c ON c.id = p.id_categoria
+      INNER JOIN ${STORE_TABLE} l ON l.id = pl.id_loja
+      WHERE ${where} AND pl.deleted_at IS NULL AND l.deleted_at IS NULL
+    ), ordenadas AS (
+      SELECT a.*, ROW_NUMBER() OVER (
+        PARTITION BY id_produto
+        ORDER BY em_stock DESC, preco > 0 DESC, IF(em_stock, preco, 0) ASC, actualizada DESC, id_loja ASC
+      ) AS posicao FROM activas a
+    ), resumo AS (
+      SELECT id_produto,
+        SUM(em_stock) AS total_lojas,
+        SUM(quantidade) AS quantidade_total,
+        MAX(IF(posicao = 1, preco, NULL)) AS preco_min,
+        MAX(IF(em_stock, preco, NULL)) AS preco_max,
+        MAX(CASE WHEN TRIM(imagem) <> '' THEN imagem END) AS imagem,
+        ${[1, 2, 3].map((n) => `
+        MAX(IF(posicao = ${n} AND em_stock, id_loja, NULL)) AS top${n}_id,
+        MAX(IF(posicao = ${n} AND em_stock, loja_nome, NULL)) AS top${n}_nome,
+        MAX(IF(posicao = ${n} AND em_stock, preco, NULL)) AS top${n}_preco`).join(",")}
+      FROM ordenadas GROUP BY id_produto
+    )
+    SELECT p.id, p.nome, p.marca, p.descricao, p.id_categoria, c.nome AS categoria_nome, r.*
+    FROM resumo r
+    INNER JOIN ${PRODUCT_TABLE} p ON p.id = r.id_produto
+    INNER JOIN ${CATEGORY_TABLE} c ON c.id = p.id_categoria
+    ORDER BY p.nome ASC, p.id ASC`, params);
+
+  return rows.map((row) => {
+    const total_lojas = Number(row.total_lojas);
+    const disponivel = total_lojas > 0;
+    const preco_min = Number(row.preco_min);
+    return {
+      id: row.id, nome: row.nome, marca: row.marca, descricao: row.descricao,
+      id_categoria: row.id_categoria, categoria_nome: row.categoria_nome,
+      preco_min,
+      preco_max: disponivel ? Number(row.preco_max) : preco_min,
+      total_lojas,
+      quantidade_total: Number(row.quantidade_total),
+      imagem: row.imagem || null,
+      disponivel,
+      ultimo_preco_conhecido: !disponivel && preco_min > 0 ? preco_min : null,
+      top_lojas: [1, 2, 3].filter((n) => row[`top${n}_id`] != null).map((n) => ({
+        id_loja: row[`top${n}_id`], loja_nome: row[`top${n}_nome`], preco: Number(row[`top${n}_preco`]),
+      })),
+    };
+  });
 };
 
 /**
@@ -93,4 +242,4 @@ const getPriceHistory = async (idProduto, dias = 90) => {
   return rows.map(row => ({ ...row, preco_min: Number(row.preco_min) }));
 };
 
-module.exports = { getComparison, listGroupedSummary, getPriceHistory, findByStore };
+module.exports = { getComparison, listGroupedSummary, countGroupedSummary, getPriceHistory, findByStore };

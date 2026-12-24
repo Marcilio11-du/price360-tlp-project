@@ -102,11 +102,52 @@ const getStoreProducts = async (_req, res) => {
   }
 };
 
+/** Limites da paginação opcional da listagem agrupada. */
+const LIMITE_PADRAO = 24;
+const LIMITE_MAXIMO = 200;
+
+/**
+ * Lê `limit` e `offset`. Devolve null se nenhum vier (lista completa, como
+ * sempre) e lança RangeError se não forem inteiros válidos.
+ */
+const lerPaginacao = ({ limit, offset }) => {
+  if (limit === undefined && offset === undefined) return null;
+  const inteiro = (valor, padrao, minimo) => {
+    if (valor === undefined) return padrao;
+    if (!/^\d{1,9}$/.test(valor) || Number(valor) < minimo) throw new RangeError("paginação inválida");
+    return Number(valor);
+  };
+  return { limit: Math.min(inteiro(limit, LIMITE_PADRAO, 1), LIMITE_MAXIMO), offset: inteiro(offset, 0, 0) };
+};
+
+/**
+ * Resumo por produto para os cartões e a pesquisa.
+ * Com `limit` e/ou `offset`, a resposta traz também `paginacao` ao lado de
+ * `data`, que continua a ser a lista.
+ *
+ * @route  GET /store-products/grouped?q=&categoria=&limit=&offset=
+ */
 const getGroupedSummary = async (req, res) => {
   try {
-    const rows = await priceComparisonModel.listGroupedSummary({ q: req.query.q, categoriaId: req.query.categoria });
-    return sendSuccess(res, 200, rows, "Resumo de produtos agrupado com sucesso.");
-  } catch (error) { console.error("Erro ao listar produtos agrupados:", error); return sendError(res, 500, "Falha interna ao listar produtos agrupados."); }
+    const paginacao = lerPaginacao(req.query);
+    const filtros = { q: req.query.q, categoriaId: req.query.categoria };
+    const [rows, total] = await Promise.all([
+      priceComparisonModel.listGroupedSummary({ ...filtros, ...paginacao }),
+      paginacao && priceComparisonModel.countGroupedSummary(filtros),
+    ]);
+    return res.status(200).json({
+      status: "success",
+      data: rows,
+      ...(paginacao && { paginacao: { total, ...paginacao } }),
+      message: "Resumo de produtos agrupado com sucesso.",
+    });
+  } catch (error) {
+    if (error instanceof RangeError) {
+      return sendError(res, 400, "limit tem de ser um inteiro positivo e offset um inteiro maior ou igual a 0.");
+    }
+    console.error("Erro ao listar produtos agrupados:", error);
+    return sendError(res, 500, "Falha interna ao listar produtos agrupados.");
+  }
 };
 
 /**

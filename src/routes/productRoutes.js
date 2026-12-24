@@ -9,7 +9,7 @@
 
 const express = require("express");
 const productController = require("../controllers/productController");
-const { isAdmin } = require("../middlewares/authenticate");
+const { isAdmin, authenticateOptional } = require("../middlewares/authenticate");
 const {
   validateProductIdParam,
   validateCreateProduct,
@@ -22,7 +22,7 @@ router.get("/", productController.getProducts);
 router.get("/search", productController.searchProducts);
 router.get("/all", isAdmin, productController.getAllProducts);
 router.get("/deleted", isAdmin, productController.getDeletedProducts);
-router.get("/:id/compare", validateProductIdParam, productController.getPriceComparison);
+router.get("/:id/compare", authenticateOptional, validateProductIdParam, productController.getPriceComparison);
 router.get("/:id/historico-precos", validateProductIdParam, productController.getPriceHistory);
 router.get("/:id", validateProductIdParam, productController.getProductById);
 router.post("/", isAdmin, validateCreateProduct, productController.createProduct);

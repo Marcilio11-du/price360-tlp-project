@@ -213,9 +213,16 @@ const getProductById = async (req, res) => {
   }
 };
 
+/**
+ * Compara as ofertas de um produto e devolve o top 3 com a recomendada.
+ * A autenticação é opcional: só acrescenta o município do utilizador.
+ *
+ * @route  GET /products/:id/compare
+ */
 const getPriceComparison = async (req, res) => {
   try {
-    const comparison = await priceComparisonModel.getComparison(Number(req.params.id));
+    res.vary("Authorization");
+    const comparison = await priceComparisonModel.getComparison(Number(req.params.id), { idUtilizador: req.user?.id });
     if (!comparison.produto) return sendError(res, 404, "Produto nao encontrado.");
     return sendSuccess(res, 200, comparison, "Comparação de preços obtida com sucesso.");
   } catch (error) { console.error("Erro ao comparar preços:", error); return sendError(res, 500, "Falha interna ao obter comparação."); }
