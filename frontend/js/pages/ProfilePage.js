@@ -380,7 +380,7 @@ class ProfilePage {
       if (!response.ok) throw new Error(jsonResponse.message || 'Erro ao fazer upload do avatar.');
 
       // Actualizar utilizador no auth com novo avatar
-      this.currentUser = { ...this.currentUser, avatar_path: jsonResponse.data?.avatar_path };
+      this.currentUser = { ...this.currentUser, avatar_path: jsonResponse.data?.avatarPath };
       auth.setAuth(auth.getToken(), this.currentUser);
 
       // Actualizar navbar com novo avatar
@@ -499,6 +499,7 @@ class ProfilePage {
 
       // Chamar API via cliente centralizado (resolve porta/base automaticamente)
       const jsonResponse = await api.put(`/users/${this.currentUser.id}`, updateData);
+      const emailMudou = jsonResponse.data?.email !== this.currentUser.email;
       this.currentUser = { ...this.currentUser, ...jsonResponse.data };
       auth.setAuth(auth.getToken(), this.currentUser);
 
@@ -509,7 +510,9 @@ class ProfilePage {
         new Navbar().refresh(navbarRoot);
       }
 
-      toast.success("Perfil guardado com sucesso!");
+      // Email novo: a conta só volta a permitir login depois de confirmada
+      if (emailMudou) toast.warning(jsonResponse.message);
+      else toast.success("Perfil guardado com sucesso!");
     } catch (error) {
       console.error("Erro ao guardar perfil:", error);
       toast.error(error.message || "Falha ao guardar perfil.");
