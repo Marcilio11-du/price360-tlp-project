@@ -413,8 +413,18 @@ const initializeDatabaseSchema = async () => {
     );
     await ensureColumnExists(connection, "Produto_Loja", "link VARCHAR(500) NULL");
     await ensureColumnExists(connection, "Produto_Loja", "imagem VARCHAR(500) NULL");
-    await ensureColumnExists(connection, "Produto_Loja", "moeda VARCHAR(10) NOT NULL DEFAULT 'AKZ'");
+    await ensureColumnExists(connection, "Produto_Loja", "moeda VARCHAR(10) NOT NULL DEFAULT 'AOA'");
     await ensureColumnExists(connection, "Produto_Loja", "data_atualizacao DATETIME NULL");
+    // Tal como a loja publica: provas para o matching e cor da oferta escolhida.
+    await ensureColumnExists(connection, "Produto_Loja", "nome_origem VARCHAR(255) NULL");
+    await ensureColumnExists(connection, "Produto_Loja", "referencia VARCHAR(120) NULL");
+    await ensureColumnExists(connection, "Produto_Loja", "cor VARCHAR(60) NULL");
+    // Moeda única: AKZ e AOZ são o mesmo kwanza. updated_at não muda, porque o
+    // site o mostra como data de actualização do preço.
+    await connection.query("ALTER TABLE Produto_Loja ALTER COLUMN moeda SET DEFAULT 'AOA'");
+    await connection.query(
+      "UPDATE Produto_Loja SET moeda = 'AOA', updated_at = updated_at WHERE moeda IN ('AKZ', 'AOZ')",
+    );
 
     /*
      * Padrão try/catch para ALTER TABLE de FK:
@@ -631,8 +641,6 @@ const initializeDatabaseSchema = async () => {
   let lojasScraper = [
     ['ncr',      'NCR Angola'],
     ['buitanda', 'Buitanda'],
-    ['multitek', 'MultiTek'],
-    ['itec',     'iTec'],
   ];
   try {
     const { SCRAPER_CONFIG } = require('../scrapers/base/ScraperConfig');
