@@ -17,7 +17,6 @@ const MIN_PRODUCTS_ON_BOOT = Number(process.env.SCRAPER_MIN_PRODUCTS_ON_BOOT || 
 class ScraperScheduler {
   constructor() {
     this.pipeline = new ScraperPipeline({
-      parallelLimit: 2,
       batchSize: 50,
       maxProductsPerScraper: 1000
     });

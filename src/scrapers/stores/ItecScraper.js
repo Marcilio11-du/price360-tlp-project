@@ -1,103 +1,109 @@
 /**
  * @file ItecScraper.js
- * @description Scraper para iTec Angola. Tenta primeiro a Store API do
- * WooCommerce (wp-json); se indisponível, cai para parsing HTML da pesquisa.
+ * @description Scraper para iTec Angola (CS-Cart), por páginas de categoria.
+ *
+ * O robots.txt da loja proíbe a pesquisa e os parâmetros `sort_by`,
+ * `items_per_page`, `features_hash` e `layout`. Só se usam os endereços limpos:
+ * /categoria/ e /categoria/page-N/ (40 produtos cada).
+ *
+ * A listagem traz tudo: part number do fabricante, preço com IVA e stock.
  */
 
-const WooCommerceRestScraper = require('../base/WooCommerceRestScraper');
 const cheerio = require('cheerio');
+const BaseScraper = require('../base/BaseScraper');
+const { FalhaLojaError } = require('../base/erros');
 
-class ItecScraper extends WooCommerceRestScraper {
+/** Categorias de topo: cada uma inclui os produtos das suas subcategorias. */
+const SECCOES = ['smartphones-e-tablets', 'apple', 'informatica', 'monitores', 'multimidia', 'impressoras-e-scanners',
+  'energia', 'rede-e-infraestrutura', 'consumiveis'].map((caminho) => ({ nome: caminho, caminho }));
+
+/** Formato inglês: "1,384,929.00". */
+const RE_PRECO = /^\d{1,3}(?:,\d{3})*\.\d{2}$/;
+
+class ItecScraper extends BaseScraper {
   constructor() {
-    super(
-      'iTec',
-      'itec',
-      'https://www.itec.co.ao',
-      {
-        'Accept': 'text/html,application/json;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'pt-PT,pt;q=0.9,en-US;q=0.8',
-      }
-    );
+    super('iTec', 'itec', 'https://itec.co.ao', {
+      'Accept': 'text/html',
+      'Accept-Language': 'pt-PT,pt;q=0.9',
+    });
+    this.modo = 'catalogo';
+    this.seccoes = SECCOES;
   }
 
-  /**
-   * Fallback: scraping HTML da página de resultados (tema WooCommerce clássico).
-   * @param {string} query
-   * @returns {Promise<Array>}
-   */
-  async searchProductHtml(query) {
-    const url = `${this.storeUrl}/?s=${encodeURIComponent(query)}&post_type=product`;
-    this.log('info', `Fallback HTML: "${query}"`, { url });
-
-    try {
+  async *recolherSeccao({ caminho }) {
+    const vistos = new Set();
+    for (let pagina = 1; this.podePedir(); pagina++) {
+      const url = `${this.storeUrl}/${caminho}/${pagina > 1 ? `page-${pagina}/` : ''}`;
       const html = await this.fetchWithRetry(url, { responseType: 'text' });
-      const htmlStr = typeof html === 'string' ? html : '';
-      if (!htmlStr) return [];
+      const { ofertas, ids, temSeguinte } = this.lerPagina(html, url, pagina);
+      yield ofertas;
 
-      // Cloudflare interstitial?
-      if (/Just a moment|challenge-platform/i.test(htmlStr)) {
-        this.log('warn', 'Página devolvida é challenge Cloudflare — sem dados', { query });
-        return [];
-      }
-
-      const $ = cheerio.load(htmlStr);
-      const products = [];
-
-      $('li.product, div.type-product, .product-grid-item').each((_, el) => {
-        const $p = $(el);
-        const $link = $p.find('.woocommerce-loop-product__title').length
-          ? $p.find('a').first()
-          : $p.find('.product-title a, h2 a, h3 a').first();
-
-        const name = ($p.find('.woocommerce-loop-product__title').text().trim()
-          || $link.text().trim());
-        const productUrl = $link.attr('href') || '';
-
-        if (!name || name.length < 3 || !productUrl) return;
-
-        let priceText = $p.find('.woocommerce-Price-amount bdi').first().text().trim()
-          || $p.find('.price').first().text().trim()
-          || '';
-
-        const price = this.normalizePrice(priceText.replace(/[^\d.,]/g, ''));
-
-        const image = $p.find('img').first().attr('src') || null;
-
-        products.push({
-          store: this.storeName,
-          storeCode: this.storeCode,
-          name,
-          price,
-          priceFormatted: this.formatPrice(price),
-          currency: 'AKZ',
-          url: productUrl,
-          image,
-          source: 'HTML/cheerio',
-          fetchedAt: new Date().toISOString(),
-        });
-      });
-
-      return products.filter((p) => this.isValidProduct(p));
-    } catch (error) {
-      const blockReason = this.detectBlock(error);
-      if (blockReason) {
-        this.log('warn', 'Acesso bloqueado no fallback HTML', { motivo: blockReason });
-      } else {
-        this.log('error', 'Erro no fallback HTML', { error: error.message });
-      }
-      return [];
+      // Se a loja repetir a última página em vez de acabar, não ficamos em ciclo.
+      const novos = ids.filter((id) => !vistos.has(id));
+      novos.forEach((id) => vistos.add(id));
+      if (!temSeguinte || novos.length === 0) return;
     }
   }
 
-  async searchProduct(query) {
-    if (!query?.trim()) { this.log('warn', 'Query vazia'); return []; }
+  /**
+   * Lê uma página de categoria. Lança FalhaLojaError se a estrutura mudou:
+   * uma página mal lida nunca pode passar por uma categoria vazia.
+   */
+  lerPagina(html, url, pagina) {
+    const $ = cheerio.load(String(html || ''));
+    const cartoes = $('.ut2-gl__item').toArray().map((el) => $(el)).filter((c) => c.find('a.product-title').length);
+    if (cartoes.length === 0) {
+      throw new FalhaLojaError(this.storeName, `Nenhum produto em ${url}: a página mudou?`);
+    }
 
-    // 1) Tentar Store API REST
-    const viaApi = await super.searchProduct(query);
-    if (viaApi.length > 0) return viaApi;
+    const lidos = cartoes.map((c) => this.lerCartao(c));
+    const falta = (campo) => lidos.every((l) => l[campo] === null);
+    for (const campo of ['price', 'quantidade']) {
+      if (falta(campo)) throw new FalhaLojaError(this.storeName, `Nenhum produto com ${campo} em ${url}: a página mudou?`);
+    }
 
-    // 2) Fallback HTML
-    return this.searchProductHtml(query);
+    return {
+      ofertas: lidos.map((l) => this.criarOferta(l)).filter(Boolean),
+      ids: lidos.map((l) => l.idExterno),
+      temSeguinte: $(`a[href$="/page-${pagina + 1}/"]`).length > 0,
+    };
+  }
+
+  /** Campos de um cartão de produto; `null` no que não se conseguiu ler. */
+  lerCartao(c) {
+    const titulo = c.find('a.product-title').first();
+    const url = titulo.attr('href');
+    const imagem = c.find('.ut2-gl__image img').first();
+    return {
+      name: titulo.attr('title') || titulo.text(),
+      marca: c.find('.brand-img img').attr('alt'),
+      referencia: c.find('[id^="product_code_"]').first().text().trim(),
+      idExterno: c.find('input[name$="[product_id]"]').attr('value') || url,
+      price: this.lerPreco(c),
+      url,
+      image: (imagem.attr('srcset') || '').split(' ')[0] || imagem.attr('src'),
+      // O caminho do produto é a árvore de categorias da loja.
+      categoria: new URL(url, this.storeUrl).pathname.split('/').filter(Boolean).slice(0, -1).join('/').replace(/-/g, ' '),
+      quantidade: this.lerStock(c),
+      source: 'CS-Cart HTML',
+    };
+  }
+
+  /** Preço a pagar, com IVA. Ao lado há o preço antigo e o "Without VAT", que não servem. */
+  lerPreco(c) {
+    const texto = c.find('[id^="sec_discounted_price_"]').first().text().trim();
+    if (!texto) return null;
+    if (!RE_PRECO.test(texto)) {
+      throw new FalhaLojaError(this.storeName, `Formato de preço desconhecido: "${texto}".`);
+    }
+    return Number(texto.replace(/,/g, ''));
+  }
+
+  /** A loja só diz se há ou não: 1 = "há pelo menos uma". */
+  lerStock(c) {
+    if (c.find('.ty-qty-in-stock').length) return 1;
+    if (c.find('.ty-qty-out-of-stock').length) return 0;
+    return null;
   }
 }
 

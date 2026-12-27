@@ -21,7 +21,7 @@ const semUpserts = () => ({
 
 class ScraperPipeline {
   constructor(options = {}) {
-    this.parallelLimit = options.parallelLimit || 2; // Max 2 scrapers simultâneos
+    this.parallelLimit = options.parallelLimit || 5; // Lojas em simultâneo (cada uma tem o seu próprio ritmo)
     this.batchSize = options.batchSize || 50;
     this.maxProductsPerScraper = options.maxProductsPerScraper || 1000;
     this.pausaEntreTermos = options.pausaEntreTermos ?? PAUSA_ENTRE_TERMOS_MS;
@@ -32,7 +32,8 @@ class ScraperPipeline {
 
   /**
    * Executa o pipeline completo de scrapers.
-   * @param {Array<string>} termosBusca - Termos para buscar (ex: ['Laptop', 'iPhone', 'iPad'])
+   * @param {Array<string>} termosBusca - Termos para buscar (ex: ['Laptop', 'iPhone', 'iPad']).
+   *   As lojas em modo catálogo ignoram-nos e percorrem as suas secções.
    * @returns {Promise<object>} Estatísticas gerais. Em `scrapers[codigo].estado`:
    *   `concluida` (a loja respondeu), `bloqueada` (401/403/challenge) ou `falhou`.
    */
@@ -115,38 +116,31 @@ class ScraperPipeline {
    */
   async executeScrapersParallel(activeScrapers, termosBusca) {
     const resultados = {};
+    const fila = [...activeScrapers];
 
-    // Criar filas de execução respeitando parallelLimit
-    for (let i = 0; i < activeScrapers.length; i += this.parallelLimit) {
-      const batch = activeScrapers.slice(i, i + this.parallelLimit);
-      const promises = batch.map(config => 
-        this.executeSingleScraper(config, termosBusca).then(result => ({
-          ...result,
-          codigo: config.codigo
-        }))
-      );
-
-      const batchResults = await Promise.allSettled(promises);
-
-      batchResults.forEach(result => {
-        if (result.status === 'fulfilled') {
-          resultados[result.value.codigo] = result.value;
-        } else {
-          console.error('Erro em execução de scraper:', result.reason);
+    // Cada vaga livre pega logo na loja seguinte: uma loja lenta não atrasa as outras.
+    const trabalhar = async () => {
+      for (let config = fila.shift(); config; config = fila.shift()) {
+        try {
+          resultados[config.codigo] = { ...await this.executeSingleScraper(config, termosBusca), codigo: config.codigo };
+        } catch (error) {
+          console.error('Erro em execução de scraper:', error);
         }
-      });
-
-      // Pequena pausa entre batches para não sobrecarregar
-      if (i + this.parallelLimit < activeScrapers.length) {
-        await this.delay(1000);
       }
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(this.parallelLimit, fila.length) }, trabalhar));
 
     return resultados;
   }
 
+  /** Uma pesquisa como lote único, para seguir o mesmo caminho do catálogo. */
+  async *pesquisar(scraper, termo) {
+    yield (await scraper.searchProduct(termo)).slice(0, this.maxProductsPerScraper);
+  }
+
   /**
-   * Executa um scraper individual com todos os termos de busca.
+   * Executa um scraper individual com todos os termos de busca, ou com as
+   * secções do próprio scraper se ele recolher por catálogo.
    * Nunca lança: a falha de uma loja não pode afectar as outras. As ofertas que
    * não foram vistas ficam na BD exactamente como estavam.
    * @param {object} config - Config do scraper
@@ -170,7 +164,13 @@ class ScraperPipeline {
         throw new Error(`Não foi possível instanciar scraper para ${config.codigo}`);
       }
 
-      logger.info(`Iniciando ${config.nome}`, { termos: termosBusca.length });
+      // No modo catálogo as secções do scraper fazem o papel dos termos.
+      const porCatalogo = scraper.modo === 'catalogo';
+      const passos = porCatalogo
+        ? scraper.seccoes.map((s) => ({ nome: s.nome, lotes: () => scraper.recolherSeccao(s) }))
+        : termosBusca.map((t) => ({ nome: t, lotes: () => this.pesquisar(scraper, t) }));
+
+      logger.info(`Iniciando ${config.nome}`, { modo: porCatalogo ? 'catalogo' : 'pesquisa', passos: passos.length });
 
       const unicos = new Map();
       const termosSemResultados = [];
@@ -178,25 +178,27 @@ class ScraperPipeline {
       let termosComResposta = 0;
       let interrompida = null;
 
-      // Buscar cada termo
-      for (const [i, termo] of termosBusca.entries()) {
+      // Percorrer cada termo ou secção
+      for (const [i, { nome, lotes }] of passos.entries()) {
         if (i > 0) await this.delay(this.pausaEntreTermos);
+        let recebidos = 0;
         try {
-          const produtos = await scraper.searchProduct(termo);
+          for await (const lote of lotes()) {
+            recebidos += lote.length;
+            // Deduplicar: o mesmo artigo sai em vários termos
+            for (const p of lote) {
+              const chave = p.url || p.idExterno || (p.name || '').toLowerCase();
+              if (!unicos.has(chave)) unicos.set(chave, p);
+            }
+          }
           termosComResposta++;
           falhasSeguidas = 0;
-          if (produtos.length === 0) termosSemResultados.push(termo);
-
-          // Deduplicar: o mesmo artigo sai em vários termos
-          for (const p of produtos.slice(0, this.maxProductsPerScraper)) {
-            const chave = p.url || p.idExterno || (p.name || '').toLowerCase();
-            if (!unicos.has(chave)) unicos.set(chave, p);
-          }
+          if (recebidos === 0) termosSemResultados.push(nome);
         } catch (error) {
           resultado.errosExtracao++;
-          resultado.termosFalhados.push(termo);
+          resultado.termosFalhados.push(nome);
           resultado.error = error.message;
-          logger.warn(`Erro ao buscar "${termo}" em ${config.nome}`, { erro: error.message });
+          logger.warn(`Erro ao recolher "${nome}" em ${config.nome}`, { erro: error.message, recebidos });
 
           if (error instanceof LojaBloqueadaError) {
             interrompida = 'bloqueada';
@@ -224,6 +226,14 @@ class ScraperPipeline {
 
       // O que foi recolhido antes de uma falha é real e pode ser gravado.
       if (finais.length > 0) resultado.upsertStats = await DatabaseUpsert.upsertBatch(finais);
+
+      const catalogoInteiro = porCatalogo && resultado.success && !scraper.catalogoIncompleto
+        && resultado.termosFalhados.length === 0;
+      if (catalogoInteiro) {
+        resultado.desaparecidas = await DatabaseUpsert.esgotarDesaparecidas(
+          config.codigo, new Set(finais.map((p) => p.url).filter(Boolean)),
+        );
+      }
       return resultado;
     } catch (error) {
       return { ...resultado, success: false, estado: 'falhou', error: error.message };

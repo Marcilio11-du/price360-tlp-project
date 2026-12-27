@@ -1,0 +1,32 @@
+{
+ "pagination": {
+  "total_items": 63,
+  "current_page": 1,
+  "pages_count": 2
+ },
+ "products": [
+  {
+   "id_product": "338",
+   "name": "iPhone 16 Pro",
+   "url": "https://ishop.co.ao/iphone-16/338-377-iphone-16-pro-deserto.html#/5-armazenamento-128gb/20-cor-titanio_natural",
+   "main_variants": [
+    {
+     "name": "Titânio natural",
+     "url": "https://ishop.co.ao/iphone-16/338-295-iphone-16-pro-deserto.html#/6-armazenamento-256gb/20-cor-titanio_natural"
+    },
+    {
+     "name": "Titânio branco",
+     "url": "https://ishop.co.ao/iphone-16/338-294-iphone-16-pro-deserto.html#/6-armazenamento-256gb/22-cor-titanio_branco"
+    },
+    {
+     "name": "Titânio preto",
+     "url": "https://ishop.co.ao/iphone-16/338-293-iphone-16-pro-deserto.html#/6-armazenamento-256gb/23-cor-titanio_preto"
+    },
+    {
+     "name": "Titanio Deserto",
+     "url": "https://ishop.co.ao/iphone-16/338-296-iphone-16-pro-deserto.html#/7-armazenamento-512gb/36-cor-titanio_deserto"
+    }
+   ]
+  }
+ ]
+}

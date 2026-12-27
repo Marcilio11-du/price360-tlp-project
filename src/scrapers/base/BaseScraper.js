@@ -32,15 +32,38 @@
  *   - Uma oferta sem preço conta sempre como quantidade 0.
  *   - `[]` significa "a loja respondeu e não tem resultados". Qualquer falha é
  *     lançada: LojaBloqueadaError (401/403/challenge) ou FalhaLojaError.
+ *
+ * ── Modos de recolha ────────────────────────────────────────────────────────
+ * `modo = 'pesquisa'` (por defeito): o pipeline chama `searchProduct(termo)`.
+ *
+ * `modo = 'catalogo'`: para lojas que não têm (ou proíbem) pesquisa. O scraper
+ * declara `seccoes = [{ nome, ... }]` e implementa `async *recolherSeccao(s)`,
+ * que devolve lotes (arrays) de ofertas. O pipeline ignora os termos e percorre
+ * as secções com as mesmas regras: uma secção que falha não perde os lotes já
+ * devolvidos, e três falhas seguidas ou um bloqueio param a loja.
+ *   - Antes de cada pedido, `podePedir()` respeita o tecto `maxPaginas`.
+ *   - Se algo ficou por ver, `catalogoIncompleto = true`: só com o catálogo
+ *     inteiro é que uma oferta que desapareceu da loja passa a esgotada.
  */
 
+const https = require('https');
 const axios = require('axios');
 const { FalhaLojaError, LojaBloqueadaError } = require('./erros');
 const { limparTexto } = require('../../utils/texto');
 const { normalizarMoeda } = require('../../utils/moeda');
 
-/** Páginas de verificação do Cloudflare e semelhantes. */
-const RE_CHALLENGE = /<title>\s*(?:just a moment|um momento|attention required)|cf-browser-verification|challenge-platform|_cf_chl_/i;
+/**
+ * Páginas de verificação do Cloudflare e semelhantes. O script
+ * "challenge-platform/scripts/jsd" não conta: o Cloudflare junta-o a páginas
+ * normais, servidas por inteiro (é o caso da iTec).
+ */
+const RE_CHALLENGE = /<title>\s*(?:just a moment|um momento|attention required)|cf-browser-verification|challenge-platform\/(?!scripts\/jsd)|_cf_chl_/i;
+
+/**
+ * Por defeito o Node desiste de cada endereço IP ao fim de 250 ms. Com lojas
+ * alojadas longe isso falha ligações que só demoram um pouco mais.
+ */
+const AGENTE_HTTPS = new https.Agent({ keepAlive: true, autoSelectFamilyAttemptTimeout: 5000 });
 
 class BaseScraper {
   /**
@@ -62,6 +85,14 @@ class BaseScraper {
     this.timeout = 35000; // 35 segundos
     this.maxRetries = 3;
     this.retryDelay = 2000; // 2 segundos entre tentativas
+    this.intervaloMinimo = 1000; // entre o fim de um pedido e o início do seguinte
+    this.ultimoPedido = 0;
+
+    this.modo = 'pesquisa';
+    this.seccoes = [];
+    this.maxPaginas = 60; // pedidos por execução no modo catálogo
+    this.paginasPedidas = 0;
+    this.catalogoIncompleto = false;
   }
 
   /**
@@ -71,6 +102,34 @@ class BaseScraper {
    */
   async searchProduct(query) {
     throw new Error(`searchProduct() não implementado em ${this.constructor.name}`);
+  }
+
+  /**
+   * Só no modo catálogo: percorre uma secção e devolve lotes de ofertas.
+   * @param {{ nome: string }} seccao - Um elemento de `this.seccoes`
+   * @yields {Array<object>} Ofertas (ver contrato no topo do ficheiro)
+   */
+  async *recolherSeccao(seccao) { // eslint-disable-line require-yield
+    throw new Error(`recolherSeccao() não implementado em ${this.constructor.name}`);
+  }
+
+  /** Conta mais uma página; false quando se atinge `maxPaginas`. */
+  podePedir() {
+    if (this.paginasPedidas < this.maxPaginas) {
+      this.paginasPedidas++;
+      return true;
+    }
+    if (!this.catalogoIncompleto) {
+      this.log('warn', 'Tecto de páginas atingido: o catálogo fica incompleto', { maximo: this.maxPaginas });
+    }
+    this.catalogoIncompleto = true;
+    return false;
+  }
+
+  /** Garante o intervalo mínimo entre pedidos à mesma loja. */
+  async aguardarVez() {
+    const falta = this.ultimoPedido + this.intervaloMinimo - Date.now();
+    if (falta > 0) await this.delay(falta);
   }
 
   /**
@@ -88,10 +147,12 @@ class BaseScraper {
 
     for (let attempt = 1; attempt <= this.maxRetries; attempt++) {
       tentativas = attempt;
+      await this.aguardarVez();
       try {
         const response = await axios.get(url, {
           headers: this.headers,
           timeout: this.timeout,
+          httpsAgent: AGENTE_HTTPS,
           ...options
         });
         if (this.eChallenge(response)) {
@@ -107,7 +168,7 @@ class BaseScraper {
 
         lastError = error;
         console.warn(
-          `[${this.storeName}] Tentativa ${attempt}/${this.maxRetries} falhou: ${error.message}`
+          `[${this.storeName}] Tentativa ${attempt}/${this.maxRetries} falhou: ${error.message || error.code}`
         );
 
         // Um 4xx não muda por insistir; o 429 pede apenas mais tempo.
@@ -117,12 +178,14 @@ class BaseScraper {
         if (attempt < this.maxRetries) {
           await this.delay(this.tempoDeEspera(error, attempt));
         }
+      } finally {
+        this.ultimoPedido = Date.now();
       }
     }
 
     throw new FalhaLojaError(
       this.storeName,
-      `Falha após ${tentativas} tentativa(s): ${lastError.message}`,
+      `Falha após ${tentativas} tentativa(s): ${lastError.message || lastError.code}`,
       { status: lastError.response?.status ?? null, causa: lastError }
     );
   }

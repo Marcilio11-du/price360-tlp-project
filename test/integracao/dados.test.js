@@ -184,6 +184,73 @@ describe('dados', { skip: !temBD && 'TEST_DB_PORT não definido' }, () => {
     assert.deepEqual([b.quantidade, b.deleted_at], [10, null]);
   });
 
+  describe('pipeline por catálogo', () => {
+    const artigo = (i) => oferta({ name: `Rato Genius modelo NX70${i}0`, marca: 'Genius', referencia: `3103001${i}400`, url: `https://ncr/${i}` });
+    /** Cada secção é uma lista de lotes; um erro no meio é lançado nesse ponto. */
+    const loja = (seccoes, extra) => ({
+      modo: 'catalogo',
+      seccoes: seccoes.map((lotes, i) => ({ nome: `s${i}`, lotes })),
+      async *recolherSeccao({ lotes }) {
+        for (const lote of lotes) { if (lote instanceof Error) throw lote; yield lote; }
+      },
+      searchProduct: () => assert.fail('no modo catálogo não se pesquisa'),
+      ...extra,
+    });
+    const executar = async (scraper) => (await new ScraperPipeline({
+      pausaEntreTermos: 0, obterLojas: () => [{ codigo: 'ncr', nome: 'ncr' }], criarScraper: () => scraper,
+    }).execute(['ignorado'])).scrapers.ncr;
+    const quantidades = async () => (await ofertas()).map((o) => o.quantidade);
+
+    test('grava os lotes anteriores a um bloqueio ou a uma falha', async () => {
+      const r = await executar(loja([[[artigo(1)], [artigo(2)], new erros.LojaBloqueadaError('ncr', 'x')], [[artigo(3)]]]));
+      assert.deepEqual([r.estado, r.produtosColetados, r.upsertStats.inserts, r.termosFalhados], ['bloqueada', 2, 2, ['s0']]);
+
+      const falha = new erros.FalhaLojaError('ncr', 'x');
+      const f = await executar(loja([[[artigo(4)], falha], [falha], [falha], [[artigo(5)]]]));
+      assert.deepEqual([f.estado, f.upsertStats.inserts], ['falhou', 1]);
+      assert.equal((await ofertas()).length, 3);
+    });
+
+    test('só um catálogo inteiro marca como esgotado o que desapareceu', async () => {
+      const todos = [1, 2, 3, 4].map(artigo);
+      await executar(loja([[todos]]));
+      await executar(loja([[todos.slice(0, 3)]], { catalogoIncompleto: true }));
+      assert.deepEqual(await quantidades(), [10, 10, 10, 10]);
+      await executar(loja([[todos.slice(0, 3)], [new erros.FalhaLojaError('ncr', 'x')]]));
+      assert.deepEqual(await quantidades(), [10, 10, 10, 10]);
+
+      const r = await executar(loja([[todos.slice(0, 3)]]));
+      assert.equal(r.desaparecidas, 1);
+      assert.deepEqual(await quantidades(), [10, 10, 10, 0]);
+    });
+
+    test('se faltar grande parte do catálogo, desconfia-se da leitura e nada muda', async () => {
+      await executar(loja([[[1, 2, 3, 4].map(artigo)]]));
+      const r = await executar(loja([[[artigo(1)]]]));
+      assert.equal(r.desaparecidas, 0);
+      assert.deepEqual(await quantidades(), [10, 10, 10, 10]);
+    });
+  });
+
+  test('pipeline: uma loja lenta não atrasa as que esperam vez', async () => {
+    let soltar;
+    const lenta = new Promise((ok) => { soltar = ok; });
+    const feitas = [];
+    const codigos = ['ncr', 'buitanda', 'bestmarket'];
+    const execucao = new ScraperPipeline({
+      parallelLimit: 2, pausaEntreTermos: 0, obterLojas: () => codigos.map((codigo) => ({ codigo, nome: codigo })),
+      criarScraper: (codigo) => ({ searchProduct: async () => {
+        if (codigo === 'ncr') await lenta;
+        feitas.push(codigo);
+        if (codigo === 'bestmarket') soltar();
+        return [];
+      } }),
+    }).execute(['a']);
+    const { scrapers } = await execucao;
+    assert.deepEqual(feitas, ['buitanda', 'bestmarket', 'ncr']);
+    assert.deepEqual(Object.keys(scrapers), codigos);
+  });
+
   describe('junção de duplicados', () => {
     let ids, u1, u2, lista;
     const { fundirDuplicados } = temBD ? require('../../scripts/mergeDuplicateProducts') : {};

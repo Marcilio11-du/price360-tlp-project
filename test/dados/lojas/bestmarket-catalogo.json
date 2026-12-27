@@ -1,0 +1,114 @@
+[
+ {
+  "id": 142992,
+  "name": "Smart TV Samsung 85&#8243; Crystal UHD 4K U8000H Preto",
+  "sku": "UA85U8000HUMIC-SKD",
+  "permalink": "https://bestmarket.co.ao/product/smart-tv-samsung-85-crystal-uhd-4k-u8000h-preto/",
+  "is_in_stock": true,
+  "prices": {
+   "price": "1536400",
+   "regular_price": "1536400",
+   "sale_price": "1536400",
+   "currency_code": "AOA",
+   "currency_minor_unit": 0
+  },
+  "categories": [
+   {
+    "id": 3515,
+    "name": "Natal",
+    "slug": "natal"
+   },
+   {
+    "id": 250,
+    "name": "Televisores",
+    "slug": "televisores"
+   },
+   {
+    "id": 36,
+    "name": "TV &amp; Entretenimento",
+    "slug": "tv-entretenimento"
+   }
+  ],
+  "brands": [
+   {
+    "id": 299,
+    "name": "Samsung",
+    "slug": "samsung"
+   }
+  ],
+  "images": []
+ },
+ {
+  "id": 138037,
+  "name": "Tv Smart Nano 4K AI LG 65&#8243; 65NU830",
+  "sku": "9252",
+  "permalink": "https://bestmarket.co.ao/product/tv-smart-nano-4k-ai-lg-65-65nu830/",
+  "is_in_stock": true,
+  "prices": {
+   "price": "779900",
+   "regular_price": "859900",
+   "sale_price": "779900",
+   "currency_code": "AOA",
+   "currency_minor_unit": 0
+  },
+  "categories": [
+   {
+    "id": 3515,
+    "name": "Natal",
+    "slug": "natal"
+   },
+   {
+    "id": 250,
+    "name": "Televisores",
+    "slug": "televisores"
+   },
+   {
+    "id": 36,
+    "name": "TV &amp; Entretenimento",
+    "slug": "tv-entretenimento"
+   }
+  ],
+  "brands": [
+   {
+    "id": 296,
+    "name": "LG",
+    "slug": "lg"
+   }
+  ],
+  "images": []
+ },
+ {
+  "id": 138067,
+  "name": "Tv Smart UHD 4K Bruhm 65&#8243; BTF-65W",
+  "sku": "9227",
+  "permalink": "https://bestmarket.co.ao/product/tv-smart-uhd-4k-bruhm-65-btf-65w/",
+  "is_in_stock": true,
+  "prices": {
+   "price": "633600",
+   "regular_price": "633600",
+   "sale_price": "633600",
+   "currency_code": "AOA",
+   "currency_minor_unit": 0
+  },
+  "categories": [
+   {
+    "id": 250,
+    "name": "Televisores",
+    "slug": "televisores"
+   },
+   {
+    "id": 36,
+    "name": "TV &amp; Entretenimento",
+    "slug": "tv-entretenimento"
+   }
+  ],
+  "brands": [
+   {
+    "id": 293,
+    "name": "Bruhm",
+    "slug": "bruhm"
+   }
+  ],
+  "images": []
+ }
+]

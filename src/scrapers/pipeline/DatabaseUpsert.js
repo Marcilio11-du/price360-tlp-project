@@ -19,11 +19,15 @@ const { extrairAtributos, marcaImprovisada, formatarMarca, retirarCorDoNome, for
 const { mapearCategoria, CATEGORIAS } = require('../../utils/categorias');
 const { normalizarMoeda } = require('../../utils/moeda');
 const { limparTexto } = require('../../utils/texto');
+const { getScraperConfig } = require('../base/ScraperConfig');
 
 const DESCRICAO_AUTOMATICA = 'Categoria criada automaticamente pelo scraper';
 
 /** Janela em que uma oferta mais barata, vista noutro lote, ainda é válida. */
 const HORAS_OFERTA_RECENTE = 12;
+
+/** Acima desta parte de ofertas em falta, suspeita-se do scraper e não da loja. */
+const MAX_PARTE_DESAPARECIDA = 0.4;
 
 // Cache em memória para evitar queries repetidas na mesma execução
 const _cache = {
@@ -83,10 +87,11 @@ class DatabaseUpsert {
       // Auto-criar a loja se o setup SQL ainda não a tiver registado —
       // evita perder TODOS os produtos de uma loja por falta de linha na Loja.
       try {
-        const nomeLoja = codigo.charAt(0).toUpperCase() + codigo.slice(1);
+        const nomeLoja = getScraperConfig(codigo)?.nome || codigo.charAt(0).toUpperCase() + codigo.slice(1);
+        // Sem email: não se inventa um contacto que a loja não publicou.
         const [ins] = await db.query(
-          "INSERT INTO Loja (codigo, nome, municipio, endereco, email) VALUES (?, ?, 'Luanda', 'Luanda, Angola', ?)",
-          [codigo, nomeLoja, `info@${codigo}.ao`]
+          "INSERT INTO Loja (codigo, nome, municipio, endereco) VALUES (?, ?, 'Luanda', 'Luanda, Angola')",
+          [codigo, nomeLoja]
         );
         _cache.lojas[codigo] = ins.insertId;
         console.warn(`[DatabaseUpsert] Loja "${codigo}" não existia e foi criada automaticamente (id ${ins.insertId}).`);
@@ -368,6 +373,30 @@ class DatabaseUpsert {
     stats.endTime = new Date();
     stats.duration = stats.endTime - stats.startTime;
     return stats;
+  }
+
+  /**
+   * Marca como esgotadas as ofertas que a loja deixou de listar. Só pode ser
+   * chamada depois de percorrer o catálogo inteiro: há lojas (iTec) que escondem
+   * os esgotados em vez de os assinalar. Se faltarem demasiadas, não faz nada.
+   * @param {string} codigo  Código da loja
+   * @param {Set<string>} linksVistos  Páginas de produto vistas nesta execução
+   * @returns {Promise<number>} ofertas marcadas
+   */
+  static async esgotarDesaparecidas(codigo, linksVistos) {
+    const idLoja = await this.resolveLoja(codigo);
+    const vistos = new Set([...linksVistos].map((l) => cortar(l, 500)));
+    const [emStock] = await db.query(
+      'SELECT id, link FROM Produto_Loja WHERE id_loja = ? AND deleted_at IS NULL AND quantidade > 0 AND link IS NOT NULL', [idLoja]
+    );
+    const ids = emStock.filter((o) => !vistos.has(o.link)).map((o) => o.id);
+    if (ids.length === 0) return 0;
+    if (ids.length > emStock.length * MAX_PARTE_DESAPARECIDA) {
+      console.warn(`[DatabaseUpsert] ${codigo}: ${ids.length} de ${emStock.length} ofertas não apareceram; parece erro de leitura e nada foi alterado.`);
+      return 0;
+    }
+    await db.query('UPDATE Produto_Loja SET quantidade = 0, data_atualizacao = NOW() WHERE id IN (?)', [ids]);
+    return ids.length;
   }
 
   /**
