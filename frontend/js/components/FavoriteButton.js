@@ -10,22 +10,18 @@ import { api } from '../api.js';
 import { auth } from '../auth.js';
 import { router } from '../router.js';
 import { toast } from './Toast.js';
+import { heart } from './icons.js';
 
 /** Cache curto dos ids favoritados do utilizador (uma fetch por página). */
 let favIdsCache = null;
 
 export const invalidateFavoritesCache = () => { favIdsCache = null; };
 
-const HEART_SVG = `
-  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
-       stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
-  </svg>`;
-
-/**
- * Marca visualmente um botão como activo/inactivo.
- */
-const setActive = (btn, active) => btn.classList.toggle('btn-fav--active', active);
+/** Marca um botão como activo/inactivo, também para leitores de ecrã. */
+const setActive = (btn, active) => {
+  btn.classList.toggle('btn-fav--active', active);
+  btn.setAttribute('aria-pressed', String(active));
+};
 
 const toggleFavorite = async (e, btn) => {
   e.preventDefault();
@@ -59,39 +55,48 @@ const toggleFavorite = async (e, btn) => {
   }
 };
 
+/** Ids favoritados pelo utilizador; vazio sem sessão ou se a API falhar. */
+const loadFavoriteIds = async () => {
+  if (!auth.isAuthenticated()) return new Set();
+  try {
+    if (!favIdsCache) favIdsCache = new Set((await api.get('/favorites/ids')).data || []);
+    return favIdsCache;
+  } catch {
+    return new Set();
+  }
+};
+
 /**
- * Adiciona e liga corações a todos os .product-card dentro de container.
- * Idempotente: cards que já tenham .btn-fav são ignorados.
+ * Cria o botão de coração de um produto.
+ * @param {number} idProduto
+ * @param {string} nome - Nome do produto, para o rótulo do botão
+ * @returns {Promise<HTMLButtonElement>}
+ */
+export const createFavoriteButton = async (idProduto, nome) => {
+  const ids = await loadFavoriteIds();
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn-fav';
+  btn.dataset.produto = String(idProduto);
+  btn.setAttribute('aria-label', `Guardar ${nome} nos favoritos`);
+  btn.innerHTML = heart;
+  setActive(btn, ids.has(idProduto));
+  btn.addEventListener('click', (e) => toggleFavorite(e, btn));
+  return btn;
+};
+
+/**
+ * Acrescenta o coração a todos os .product-card dentro de container.
+ * Idempotente: os cartões que já o têm são ignorados.
  *
  * @param {HTMLElement} container
  */
 export const decorateProductCards = async (container) => {
   if (!container) return;
-
-  let ids = new Set();
-  if (auth.isAuthenticated()) {
-    try {
-      if (!favIdsCache) {
-        favIdsCache = new Set((await api.get('/favorites/ids')).data || []);
-      }
-      ids = favIdsCache;
-    } catch { /* sem favoritos marcados */ }
-  }
-
-  container.querySelectorAll('.product-card').forEach((card) => {
-    const pid = Number(card.dataset.produto);
-    if (!pid) return;
-
-    const actions = card.querySelector('.product-card__actions');
-    if (!actions || actions.querySelector('.btn-fav')) return;
-
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'btn-fav' + (ids.has(pid) ? ' btn-fav--active' : '');
-    btn.dataset.produto = String(pid);
-    btn.setAttribute('aria-label', 'Adicionar aos favoritos');
-    btn.innerHTML = HEART_SVG;
-    btn.addEventListener('click', (e) => toggleFavorite(e, btn));
-    actions.prepend(btn);
-  });
+  await loadFavoriteIds();
+  await Promise.all([...container.querySelectorAll('.product-card')].map(async (card) => {
+    const nome = card.querySelector('.product-card__name')?.textContent.trim() || 'produto';
+    const btn = await createFavoriteButton(Number(card.dataset.produto), nome);
+    if (!card.querySelector('.btn-fav')) card.append(btn);
+  }));
 };

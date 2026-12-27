@@ -9,7 +9,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #16a34a;
+  color: var(--color-savings-dark);
   background: rgba(34, 197, 94, 0.12);
   animation: check-email-pop .45s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -18,10 +18,10 @@
   to   { transform: scale(1);  opacity: 1; }
 }
 .check-email-panel__text { color: var(--color-gray-700); font-size: .92rem; margin: .75rem 0 .35rem; }
-.check-email-panel__hint { color: var(--color-gray-500); font-size: .8rem; margin-bottom: 1rem; }
+.check-email-panel__hint { color: var(--color-gray-600); font-size: .8rem; margin-bottom: 1rem; }
 .check-email-panel__status { font-size: .82rem; margin-top: .6rem; font-weight: 600; }
-.check-email-panel__status.is-ok { color: #16a34a; }
-.check-email-panel__status.is-err { color: #dc2626; }
+.check-email-panel__status.is-ok { color: var(--color-savings-dark); }
+.check-email-panel__status.is-err { color: var(--color-danger); }
 
 /* Estados da página #/verificar-email */
 .email-verify-page { min-height: 70vh; display: flex; align-items: center; justify-content: center; padding: 7rem 1rem 3rem; }
@@ -32,7 +32,7 @@
   margin: 0 auto 1rem;
   border-radius: 50%;
   border: 4px solid rgba(34,197,94,.18);
-  border-top-color: #16a34a;
+  border-top-color: var(--color-savings-dark);
   animation: spin 1s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -46,8 +46,8 @@
   justify-content: center;
   animation: check-email-pop .45s cubic-bezier(0.16, 1, 0.3, 1);
 }
-.email-verify-page__state-icon--ok { color: #16a34a; background: rgba(34,197,94,.12); }
-.email-verify-page__state-icon--err { color: #dc2626; background: rgba(220,38,38,.10); }
+.email-verify-page__state-icon--ok { color: var(--color-savings-dark); background: rgba(34,197,94,.12); }
+.email-verify-page__state-icon--err { color: var(--color-danger); background: rgba(220,38,38,.10); }
 .email-verify-page__title { font-family: var(--font-family-heading); font-size: 1.5rem; margin: 0 0 .5rem; color: var(--color-text-on-light); }
 .email-verify-page__msg { color: var(--color-gray-600); font-size: .9rem; line-height: 1.55; margin-bottom: 1.25rem; }
 
@@ -60,15 +60,15 @@
   border: 1px solid rgba(245, 158, 11, 0.35);
   text-align: left;
 }
-.resend-verification__title { font-weight: 800; font-size: .88rem; color: #92400e; margin: 0 0 .25rem; }
+.resend-verification__title { font-weight: 800; font-size: .88rem; color: var(--color-accent-dark); margin: 0 0 .25rem; }
 .resend-verification__text { font-size: .8rem; color: var(--color-gray-600); line-height: 1.5; margin: 0 0 .75rem; }
 .resend-verification__btn {
   width: 100%;
   padding: .6rem;
   border: none;
   border-radius: var(--radius-md);
-  background: #f59e0b;
-  color: #fff;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
   font-weight: 700;
   font-size: .82rem;
   cursor: pointer;
@@ -77,5 +77,5 @@
 .resend-verification__btn:hover { filter: brightness(.94); }
 .resend-verification__btn:disabled { opacity: .6; cursor: wait; }
 .resend-verification__status { font-size: .78rem; font-weight: 600; margin: .55rem 0 0; }
-.resend-verification__status.is-ok { color: #16a34a; }
-.resend-verification__status.is-err { color: #dc2626; }
+.resend-verification__status.is-ok { color: var(--color-savings-dark); }
+.resend-verification__status.is-err { color: var(--color-danger); }

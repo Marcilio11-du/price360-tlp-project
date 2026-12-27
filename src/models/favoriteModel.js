@@ -31,7 +31,8 @@ const addFavorite = async ({ id_utilizador, id_produto, preco_no_momento = null 
 
 /**
  * Lista os favoritos de um utilizador com resumo do produto
- * (preço mínimo actual e total de lojas), mais recente primeiro.
+ * (preço mínimo e lojas com stock; se estiver esgotado,
+ * `disponivel: false` e o último preço), mais recente primeiro.
  *
  * @param {number} idUtilizador
  * @returns {Promise<Array>}
@@ -47,13 +48,14 @@ const findByUser = async (idUtilizador) => {
       c.nome AS categoria_nome,
       f.preco_no_momento,
       f.created_at AS favoritado_em,
-      MIN(pl.preco) AS preco_min,
-      COUNT(DISTINCT pl.id_loja) AS total_lojas,
+      COALESCE(MIN(IF(pl.quantidade > 0, pl.preco, NULL)), MIN(pl.preco)) AS preco_min,
+      COUNT(DISTINCT IF(pl.quantidade > 0, pl.id_loja, NULL)) AS total_lojas,
       MAX(CASE WHEN pl.imagem IS NOT NULL AND TRIM(pl.imagem) <> '' THEN pl.imagem END) AS imagem
     FROM ${TABLE} f
     INNER JOIN Produto p   ON p.id = f.id_produto AND p.deleted_at IS NULL
     INNER JOIN Categoria c ON c.id = p.id_categoria
-    LEFT JOIN Produto_Loja pl ON pl.id_produto = p.id AND pl.deleted_at IS NULL
+    LEFT JOIN Produto_Loja pl ON pl.id_produto = p.id AND pl.deleted_at IS NULL AND pl.preco > 0
+      AND pl.id_loja IN (SELECT id FROM Loja WHERE deleted_at IS NULL)
     WHERE f.id_utilizador = ?
     GROUP BY f.id, f.id_produto, p.nome, p.marca, p.descricao, c.id, c.nome,
              f.preco_no_momento, f.created_at
@@ -65,6 +67,7 @@ const findByUser = async (idUtilizador) => {
     preco_min: row.preco_min != null ? Number(row.preco_min) : null,
     preco_no_momento: row.preco_no_momento != null ? Number(row.preco_no_momento) : null,
     total_lojas: Number(row.total_lojas),
+    disponivel: Number(row.total_lojas) > 0,
     imagem: row.imagem || null,
   }));
 };

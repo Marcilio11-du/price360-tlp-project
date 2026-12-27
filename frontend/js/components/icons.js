@@ -22,6 +22,11 @@ export const warning = svg('<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0
 export const check   = svg('<path d="M20 6 9 17l-5-5"/>');
 export const x       = svg('<path d="M18 6 6 18M6 6l12 12"/>');
 export const heart   = svg('<path d="M19 14c1.5-1.5 2-3.2 2-4.5A4.5 4.5 0 0 0 16.5 5c-1.7 0-3 .8-4.5 2.5C10.5 5.8 9.2 5 7.5 5A4.5 4.5 0 0 0 3 9.5c0 1.3.5 3 2 4.5l7 6.5Z"/>');
+export const external = svg('<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14 21 3"/>');
+export const chevronRight = svg('<path d="m9 18 6-6-6-6"/>');
+export const chevronDown  = svg('<path d="m6 9 6 6 6-6"/>');
+export const clock   = svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>');
+export const list    = svg('<path d="M9 6h12M9 12h12M9 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>');
 export const search  = svg('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>');
 export const trash   = svg('<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>');
 export const box = svg('<path d="M16.5 9.4 7.55 4.24"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>');

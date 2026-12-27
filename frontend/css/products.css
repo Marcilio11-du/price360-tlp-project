@@ -1,410 +1,71 @@
 /* =============================================================
-   products.css — Página de Listagem de Produtos | Price360
+   products.css — Listagem de produtos | Xé Preço
    ============================================================= */
 
-
-/* ─── 1. Wrapper da Página ──────────────────────────────────── */
-.products-page {
-  padding-top: var(--space-4);
+.products-page,
+.favorites-page {
+  padding-bottom: var(--space-16);
 }
 
-
-/* ─── 2. Header da Página ───────────────────────────────────── */
 .products-page__header {
-  padding: var(--space-6) 0;
-  border-bottom: 1px solid var(--color-gray-200);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4);
+  gap: 0 var(--space-4);
+  padding-block: var(--space-4) var(--space-2);
 }
 
 .products-page__title {
-  font-size: 1.5rem;
+  font-size: clamp(1.5rem, 3vw, 2rem);
   font-weight: 800;
-  color: var(--color-text-on-light);
-  flex: 1;
-  min-width: 200px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
-.products-page__title span {
-  color: var(--color-accent);
-  font-style: italic;
-}
-
-/* Sort / ordenação */
-.products-page__sort {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--font-size-sm);
-  color: var(--color-gray-600);
-}
-
-.products-page__sort select {
-  padding: 0.4rem 2rem 0.4rem 0.75rem;
-  border: 1.5px solid var(--color-gray-200);
-  border-radius: var(--radius-full);
-  font-size: var(--font-size-sm);
-  color: var(--color-text-on-light);
-  background-color: #ffffff;
-  cursor: pointer;
-  outline: none;
-  appearance: none;
-  -webkit-appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23757575' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 0.6rem center;
-  transition: border-color var(--transition);
-}
-
-.products-page__sort select:focus {
-  border-color: var(--color-accent);
-}
-
-
-/* ─── 3. Filter Chips ───────────────────────────────────────── */
-.products-page__filters {
-  display: flex;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-  padding: var(--space-4) 0;
-  align-items: center;
-}
-
-.products-page__filters-label {
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  color: var(--color-gray-600);
-  margin-right: var(--space-1);
-  white-space: nowrap;
-}
-
-.filter-chip {
+.products-page__clear {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  padding: 0.4rem 1rem;
-  border-radius: var(--radius-full);
-  border: 1.5px solid var(--color-gray-200);
-  background-color: #ffffff;
-  cursor: pointer;
+  min-height: 44px;
   font-size: var(--font-size-sm);
-  font-weight: 500;
-  color: var(--color-gray-800);
-  transition: border-color var(--transition), color var(--transition),
-              background-color var(--transition);
-  white-space: nowrap;
-  user-select: none;
-}
-
-.filter-chip:hover {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
-}
-
-/* Estado ativo */
-.filter-chip--active {
-  background-color: var(--color-accent);
-  color: #ffffff;
-  border-color: var(--color-accent);
-}
-
-.filter-chip--active:hover {
-  background-color: var(--color-accent-dark);
-  border-color: var(--color-accent-dark);
-  color: #ffffff;
-}
-
-/* Botão para remover chip activo (x) */
-.filter-chip__remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background-color: rgba(255, 255, 255, 0.3);
-  font-size: 0.7rem;
   font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-  transition: background-color var(--transition);
+  color: var(--color-accent-dark);
+  text-underline-offset: 3px;
 }
 
-.filter-chip__remove:hover {
-  background-color: rgba(255, 255, 255, 0.5);
-}
-
-
-/* ─── 4. Contagem de Resultados ─────────────────────────────── */
-.products-page__count {
-  color: var(--color-gray-600);
-  font-size: var(--font-size-sm);
-  margin-bottom: var(--space-4);
-}
-
-.products-page__count strong {
-  color: var(--color-text-on-light);
-  font-weight: 600;
-}
-
-
-/* ─── 5. Grid de Produtos ───────────────────────────────────── */
-.products-page__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: var(--space-6);
-}
-
-
-/* ─── 6. Sidebar de Filtros (layout com sidebar) ─────────────── */
-.products-layout {
-  display: grid;
-  grid-template-columns: 260px 1fr;
-  gap: var(--space-8);
-  align-items: start;
-}
-
-.products-sidebar {
-  position: sticky;
-  top: 88px; /* navbar 72px + 16px */
-  background-color: #ffffff;
-  border-radius: var(--radius-md);
-  padding: var(--space-6);
-  box-shadow: var(--shadow-sm);
-}
-
-.products-sidebar__title {
-  font-size: var(--font-size-base);
-  font-weight: 700;
-  margin-bottom: var(--space-4);
-  color: var(--color-text-on-light);
-}
-
-.filter-group {
-  margin-bottom: var(--space-6);
-}
-
-.filter-group:last-child {
-  margin-bottom: 0;
-}
-
-.filter-group__title {
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  color: var(--color-gray-800);
-  margin-bottom: var(--space-3);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.filter-group__divider {
-  border: none;
-  border-top: 1px solid var(--color-gray-200);
-  margin-bottom: var(--space-4);
-}
-
-/* Opções de filtro (checkbox style) */
-.filter-option {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) 0;
-  cursor: pointer;
-  font-size: var(--font-size-sm);
-  color: var(--color-gray-800);
-  transition: color var(--transition);
-}
-
-.filter-option:hover {
-  color: var(--color-accent);
-}
-
-.filter-option input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--color-accent);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-/* Range de preços */
-.price-range {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.price-range__inputs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-2);
-}
-
-.price-range__input {
-  padding: 0.4rem 0.6rem;
-  border: 1.5px solid var(--color-gray-200);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-sm);
-  outline: none;
-  width: 100%;
-  transition: border-color var(--transition);
-}
-
-.price-range__input:focus {
-  border-color: var(--color-accent);
-}
-
-
-/* ─── 7. Estado Vazio da Página ─────────────────────────────── */
-.products-page__empty {
-  text-align: center;
-  padding: var(--space-16) var(--space-4);
-  grid-column: 1 / -1;
-}
-
-.products-page__empty .empty-icon {
-  width: 76px;
-  height: 76px;
-  margin: 0 auto var(--space-4);
-  border-radius: 50%;
-  background: rgba(255, 140, 26, 0.08);
-  color: var(--color-accent);
-  font-size: 2rem;
-  font-weight: 800;
-  display: grid;
-  place-items: center;
-  line-height: 1;
-}
-
-.products-page__empty p {
-  color: var(--color-gray-600);
-  font-size: var(--font-size-base);
-  margin-bottom: var(--space-6);
-}
-
-
-/* ─── 8. Paginação ──────────────────────────────────────────── */
-.pagination {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  padding: var(--space-8) 0;
-}
-
-.pagination__btn {
-  width: 40px;
-  height: 40px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1.5px solid var(--color-gray-200);
-  border-radius: var(--radius-sm);
-  background-color: #ffffff;
-  color: var(--color-gray-800);
-  cursor: pointer;
-  font-size: var(--font-size-sm);
-  font-weight: 500;
-  transition: border-color var(--transition), color var(--transition),
-              background-color var(--transition);
-}
-
-.pagination__btn:hover {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
-}
-
-.pagination__btn--active {
-  background-color: var(--color-accent);
-  border-color: var(--color-accent);
-  color: #ffffff;
-}
-
-.pagination__btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-
-/* ─── 9. Responsividade ─────────────────────────────────────── */
-@media (max-width: 1024px) {
-  .products-layout {
-    grid-template-columns: 220px 1fr;
-    gap: var(--space-6);
-  }
-}
-
-@media (max-width: 768px) {
-  .products-layout {
-    grid-template-columns: 1fr;
-  }
-
-  .products-sidebar {
-    position: static;
-    display: none; /* toggled por JS em mobile */
-  }
-
-  .products-sidebar.sidebar--open {
-    display: block;
-  }
-
-  .products-page__grid {
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-    gap: var(--space-4);
-  }
-}
-
-@media (max-width: 480px) {
-  .products-page__grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* ─── Toolbar: contagem + ordenação ─────────────────────────── */
 .products-page__toolbar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  flex-wrap: wrap;
-  margin-bottom: var(--space-4);
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
 }
 
-.products-page__toolbar .products-page__count {
-  margin-bottom: 0;
-}
+.products-page__toolbar .select-field { width: 210px; }
 
-.products-page__sort {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
+.products-page__count {
+  margin-right: auto;
   font-size: var(--font-size-sm);
-  font-weight: 600;
-  color: var(--color-text-on-light-muted);
+  color: var(--color-text-muted);
 }
 
-.products-page__sort select {
-  padding: var(--space-2) var(--space-3);
-  border: 1.5px solid var(--color-border);
-  border-radius: var(--radius-md, 10px);
-  background: var(--color-bg-light-elevated);
-  color: var(--color-text-on-light);
-  font-family: inherit;
+.favorites-page .products-page__count { margin-bottom: var(--space-4); }
+
+.products-page__more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding-top: var(--space-8);
   font-size: var(--font-size-sm);
-  cursor: pointer;
+  color: var(--color-text-muted);
 }
 
-.filter-chip__count {
-  display: inline-block;
-  min-width: 1.4em;
-  padding: 0 0.35em;
-  border-radius: 999px;
-  background: rgba(255, 140, 26, 0.15);
-  color: var(--color-accent-dark);
-  font-size: 0.72rem;
-  font-weight: 800;
-  text-align: center;
+@media (max-width: 640px) {
+  .products-page__toolbar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .products-page__toolbar .select-field { width: auto; }
+  .products-page__count { grid-column: 1 / -1; }
 }

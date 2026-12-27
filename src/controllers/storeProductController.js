@@ -122,17 +122,22 @@ const lerPaginacao = ({ limit, offset }) => {
 
 /**
  * Resumo por produto para os cartões e a pesquisa.
+ * `ordem`: nome (por defeito), preco-asc, preco-desc, lojas ou poupanca.
  * Com `limit` e/ou `offset`, a resposta traz também `paginacao` ao lado de
  * `data`, que continua a ser a lista.
  *
- * @route  GET /store-products/grouped?q=&categoria=&limit=&offset=
+ * @route  GET /store-products/grouped?q=&categoria=&ordem=&limit=&offset=
  */
 const getGroupedSummary = async (req, res) => {
+  const { ordem } = req.query;
+  if (ordem !== undefined && !priceComparisonModel.ORDENS_VALIDAS.includes(ordem)) {
+    return sendError(res, 400, `ordem tem de ser uma destas: ${priceComparisonModel.ORDENS_VALIDAS.join(", ")}.`);
+  }
   try {
     const paginacao = lerPaginacao(req.query);
     const filtros = { q: req.query.q, categoriaId: req.query.categoria };
     const [rows, total] = await Promise.all([
-      priceComparisonModel.listGroupedSummary({ ...filtros, ...paginacao }),
+      priceComparisonModel.listGroupedSummary({ ...filtros, ordem, ...paginacao }),
       paginacao && priceComparisonModel.countGroupedSummary(filtros),
     ]);
     return res.status(200).json({

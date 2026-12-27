@@ -1,19 +1,16 @@
 /**
  * @file components/Navbar.js
  * @description Navbar global persistente da aplicação.
- * Renderiza pesquisa, links de navegação, botões de auth e ícone de carrinho.
- * Suporta dropdown de utilizador com navegação para admin e lista de compras.
+ * Logótipo, pesquisa, Produtos e conta. O que é pessoal (listas, favoritos,
+ * alertas, perfil) fica no menu da conta; no telemóvel tudo passa para o menu.
  */
 
 import { auth } from "../auth.js";
 import { router } from "../router.js";
-import { toast } from "./Toast.js";
 import { api } from "../api.js";
 import { openSearchModal } from "./SearchModal.js";
-import { bell, trendDown } from "./icons.js";
-
-/** Cache de categorias para o dropdown (partilhado entre re-renders) */
-let categoriesCache = null;
+import { bell, chevronDown, search, trendDown } from "./icons.js";
+import { escapeHtml, formatPrice } from "../utils.js";
 
 export class Navbar {
   /**
@@ -30,173 +27,71 @@ export class Navbar {
   render() {
     const user = auth.getUser();
     const isAuth = auth.isAuthenticated();
+    const nome = escapeHtml(user?.p_nome || "Conta");
+    const iniciais = escapeHtml(`${user?.p_nome?.[0] || ""}${user?.u_nome?.[0] || ""}`.toUpperCase() || "X");
+    const avatar = user?.avatar_path
+      ? `<img src="${escapeHtml(user.avatar_path)}" alt="">`
+      : iniciais;
 
-    // Gerar iniciais (primeira letra do p_nome + primeira letra do u_nome)
-    const initials = user
-      ? `${user.p_nome?.[0]?.toUpperCase() || ""}${user.u_nome?.[0]?.toUpperCase() || ""}`.slice(0, 2)
-      : "U";
-
-    // Construir nome completo
-    const fullName = user
-      ? `${user.p_nome || ""} ${user.u_nome || ""}`.trim()
-      : "Utilizador";
-
-    // Avatar image URL se existir
-    const avatarImg = user?.avatar_path
-      ? `<img src="${user.avatar_path}" alt="${fullName}" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`
-      : `<span style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-weight:600;font-size:0.85rem">${initials}</span>`;
-
-    // --- Bloco de autenticação (desktop) ---
-    const authButtons = isAuth
-      ? `
-        <div class="navbar__user" id="navbar-user-menu">
-          <div class="navbar__user-avatar">${avatarImg}</div>
-          <span class="navbar__user-name">${fullName}</span>
-          <div class="navbar__user-dropdown" id="user-dropdown" style="display:none">
-            ${
-              auth.isAdmin()
-                ? `<div class="dropdown-item" data-nav="/admin">Dashboard</div>`
-                : ""
-            }
-            <div class="dropdown-item" data-nav="/profile">Perfil</div>
-            <div class="dropdown-item" data-nav="/lista">Listas de Compras</div>
-            <div class="dropdown-item" data-nav="/alertas">Alertas de preço</div>
-            <div class="dropdown-item dropdown-item--danger js-logout">Terminar Sessão</div>
-          </div>
-        </div>
-      `
-      :       `
-        <a href="#/login" class="navbar__cta navbar__cta--ghost">Entrar</a>
-        <a href="#/onboarding" class="navbar__cta navbar__cta--primary">Criar conta</a>
-      `;
-
-    // --- Bloco de autenticação (mobile menu) ---
-    const mobileUserLinks = isAuth
-      ? `
-        ${auth.isAdmin() ? `<a href="#/admin">Dashboard</a>` : ""}
-        <a href="#/profile">Perfil</a>
-        <a href="#/lista">Listas de Compras</a>
-        <a href="#/favoritos">Favoritos</a>
-        <a href="#/alertas">Alertas de preço</a>
-      `
-      : "";
-
-    const mobileAuthFooter = isAuth
-      ? `
-        <button type="button" class="btn btn--danger navbar__mobile-logout js-logout">
-          Terminar Sessão
-        </button>
-      `
-      : `
-        <a href="#/login" class="btn btn--primary navbar__mobile-cta">Entrar</a>
-        <a href="#/onboarding" class="btn btn--outline navbar__mobile-cta">Criar conta</a>
-      `;
+    // As mesmas ligações no menu da conta (desktop) e no menu do telemóvel
+    const ligacoesConta = !isAuth ? "" : `
+      ${auth.isAdmin() ? '<a href="#/admin">Painel de administração</a>' : ""}
+      <a href="#/lista">Listas de compras</a>
+      <a href="#/favoritos">Favoritos</a>
+      <a href="#/alertas">Alertas de preço</a>
+      <a href="#/profile">Perfil</a>
+      <button type="button" class="js-logout">Terminar sessão</button>`;
 
     return `
-      <nav class="navbar">
-        <div class="navbar__inner container">
+      <header class="navbar">
+        <a href="#/" class="navbar__logo" aria-label="Xé Preço, página inicial">
+          <span class="navbar__logo-mark" aria-hidden="true">X</span>
+          <span class="navbar__logo-text">Xé Preço</span>
+        </a>
 
-          <!-- Logo -->
-          <a href="#/" class="navbar__logo" aria-label="Página inicial Xé Preço">
-            <span class="navbar__logo-mark">X</span>
-            <span class="navbar__logo-text">Xé Preço</span>
-          </a>
+        <button type="button" class="navbar__search" id="navbar-search" aria-haspopup="dialog">
+          <span class="icon">${search}</span><span>Pesquisar produtos</span>
+        </button>
 
-          <!-- Pesquisa (abre modal de pesquisa) -->
-          <div class="navbar__search">
-            <input
-              type="text"
-              id="navbar-search-input"
-              class="navbar__search-input"
-              placeholder="Pesquisar produtos…"
-              autocomplete="off"
-              readonly
-              aria-label="Pesquisar produtos"
-            />
-            <button class="navbar__search-btn" id="navbar-search-btn" aria-label="Pesquisar">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
-                   stroke="currentColor" stroke-width="2.5">
-                <circle cx="11" cy="11" r="8"/>
-                <path d="m21 21-4.35-4.35"/>
-              </svg>
+        <nav class="navbar__nav" aria-label="Principal">
+          <a href="#/produtos" class="navbar__link">Produtos</a>
+
+          ${isAuth ? `
+          <div class="navbar__notif" id="navbar-notif">
+            <button type="button" class="navbar__round" id="navbar-notif-btn" aria-label="Notificações"
+                    aria-expanded="false" aria-controls="notif-panel">
+              <span class="icon">${bell}</span>
+              <span class="navbar__notif-badge" id="notif-badge" hidden>0</span>
             </button>
-          </div>
-
-          <!-- Links principais (desktop) -->
-          <nav class="navbar__nav navbar__nav--desktop" aria-label="Navegação principal">
-            <a href="#/">Home</a>
-            <a href="#/produtos">Produtos</a>
-            <div class="navbar__cats" id="navbar-cats">
-              <button type="button" class="navbar__cats-btn" id="navbar-cats-btn">
-                Categorias
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-                     stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-                  <path d="m6 9 6 6 6-6"/>
-                </svg>
-              </button>
-              <div class="navbar__cats-panel" id="navbar-cats-panel">
-                <div class="navbar__cats-grid" id="navbar-cats-grid">
-                  <span class="navbar__cats-loading">A carregar categorias…</span>
-                </div>
+            <div class="navbar__panel navbar__notif-panel" id="notif-panel" hidden>
+              <h2 class="navbar__notif-head">Notificações</h2>
+              <div class="navbar__notif-list" id="notif-list">
+                <p class="navbar__notif-empty">A carregar…</p>
               </div>
             </div>
-          </nav>
+          </div>
 
-          <!-- Acções de auth + carrinho -->
-          <div class="navbar__actions">
-            ${authButtons}
-
-            <button class="navbar__cart btn btn--icon" id="navbar-cart" aria-label="Lista de compras">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-                   stroke="currentColor" stroke-width="2">
-                <path d="M6 2 3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/>
-                <line x1="3" y1="6" x2="21" y2="6"/>
-                <path d="M16 10a4 4 0 01-8 0"/>
-              </svg>
+          <div class="navbar__user" id="navbar-user">
+            <button type="button" class="navbar__user-btn" id="navbar-user-btn" aria-expanded="false" aria-controls="user-panel">
+              <span class="navbar__user-avatar" aria-hidden="true">${avatar}</span>
+              <span class="navbar__user-name">${nome}</span>
+              <span class="icon">${chevronDown}</span>
             </button>
+            <div class="navbar__panel navbar__menu" id="user-panel" hidden>${ligacoesConta}</div>
+          </div>` : '<a href="#/login" class="navbar__link navbar__login">Entrar</a>'}
+        </nav>
 
-            ${isAuth ? `
-            <!-- Sino de notificações -->
-            <div class="navbar__notif" id="navbar-notif">
-              <button class="navbar__notif-btn btn btn--icon" id="navbar-notif-btn" aria-label="Notificações">
-                <svg width="19" height="19" viewBox="0 0 24 24" fill="none"
-                     stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
-                  <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
-                </svg>
-                <span class="navbar__notif-badge" id="notif-badge" hidden>0</span>
-              </button>
-              <div class="navbar__notif-panel" id="notif-panel" style="display:none">
-                <div class="navbar__notif-head">Notificações</div>
-                <div class="navbar__notif-list" id="notif-list">
-                  <span class="navbar__notif-empty">A carregar…</span>
-                </div>
-              </div>
-            </div>` : ""}
-          </div>
-
-          <!-- Hamburger menu (mobile) -->
-          <button class="navbar__hamburger" id="navbar-hamburger" aria-label="Menu">
-            <span></span>
-            <span></span>
-            <span></span>
+        <div class="navbar__mobile" id="navbar-mobile">
+          <button type="button" class="navbar__hamburger" id="navbar-hamburger" aria-label="Menu"
+                  aria-expanded="false" aria-controls="mobile-panel">
+            <span></span><span></span><span></span>
           </button>
-
-        </div>
-
-        <!-- Menu mobile -->
-        <div class="navbar__mobile-menu" id="navbar-mobile-menu">
-          <nav class="navbar__nav navbar__nav--mobile" aria-label="Navegação mobile">
-            <a href="#/">Home</a>
+          <nav class="navbar__panel navbar__menu" id="mobile-panel" aria-label="Menu" hidden>
             <a href="#/produtos">Produtos</a>
-            ${mobileUserLinks}
+            ${isAuth ? ligacoesConta : '<a href="#/login">Entrar</a><a href="#/onboarding">Criar conta</a>'}
           </nav>
-          <div class="navbar__mobile-auth">
-            ${mobileAuthFooter}
-          </div>
         </div>
-      </nav>
-    `;
+      </header>`;
   }
 
   /**
@@ -204,113 +99,60 @@ export class Navbar {
    * @param {HTMLElement} container - Elemento onde a navbar foi injectada
    */
   bindEvents(container) {
-    // --- Pesquisa: abre o modal com sugestões ---
-    const searchInput = container.querySelector("#navbar-search-input");
+    // Os listeners do documento saem quando a navbar é redesenhada
+    this.listeners?.abort();
+    this.listeners = new AbortController();
+    const { signal } = this.listeners;
 
-    const openSearch = (e) => {
-      e?.preventDefault();
-      openSearchModal(searchInput?.dataset.lastQuery || "");
+    container.querySelector("#navbar-search").addEventListener("click", () => openSearchModal());
+
+    // --- Painéis (notificações, conta, menu do telemóvel): um aberto de cada vez ---
+    const paineis = [];
+    const ligarPainel = (zona, botao, painel, aoAbrir) => {
+      if (!botao) return;
+      const alternar = (aberto) => {
+        painel.hidden = !aberto;
+        botao.setAttribute("aria-expanded", String(aberto));
+      };
+      paineis.push({ zona, botao, painel, alternar });
+      botao.addEventListener("click", () => {
+        const abrir = painel.hidden;
+        paineis.forEach((p) => p.alternar(p.painel === painel && abrir));
+        if (abrir) aoAbrir?.();
+      });
+      painel.addEventListener("click", (e) => {
+        if (e.target.closest("a, .js-logout")) alternar(false);
+      });
     };
+    const el = (id) => container.querySelector(`#${id}`);
+    ligarPainel(el("navbar-user"), el("navbar-user-btn"), el("user-panel"));
+    ligarPainel(el("navbar-mobile"), el("navbar-hamburger"), el("mobile-panel"));
 
-    searchInput?.addEventListener("click", openSearch);
-    searchInput?.addEventListener("focus", openSearch);
-    container.querySelector("#navbar-search-btn")?.addEventListener("click", openSearch);
-
-    // --- Dropdown de Categorias ---
-    const catsBtn = container.querySelector("#navbar-cats-btn");
-    const catsPanel = container.querySelector("#navbar-cats-panel");
-    const catsGrid = container.querySelector("#navbar-cats-grid");
-
-    const renderCats = (cats) => {
-      if (!catsGrid) return;
-      catsGrid.innerHTML = cats
-        .map(
-          (c) => `
-          <a href="#/produtos?categoria=${c.id}" class="navbar__cats-item">
-            ${c.nome}
-          </a>`,
-        )
-        .join("");
-    };
-
-    const loadCats = async () => {
-      if (categoriesCache) return renderCats(categoriesCache);
-      try {
-        const res = await api.get("/categories");
-        categoriesCache = res.data || [];
-        renderCats(categoriesCache);
-      } catch {
-        if (catsGrid)
-          catsGrid.innerHTML =
-            '<span class="navbar__cats-loading">Não foi possível carregar as categorias.</span>';
-      }
-    };
-
-    catsBtn?.addEventListener("click", (e) => {
-      e.stopPropagation();
-      catsBtn.classList.toggle("open");
-      catsPanel?.classList.toggle("open", catsBtn.classList.contains("open"));
-      if (catsPanel?.classList.contains("open")) loadCats();
-    });
-
-    catsPanel?.addEventListener("click", () => {
-      catsBtn?.classList.remove("open");
-      catsPanel.classList.remove("open");
-    });
-
-    // --- Dropdown de utilizador ---
-    const userMenu = container.querySelector("#navbar-user-menu");
-    const dropdown = container.querySelector("#user-dropdown");
-
-    userMenu?.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (dropdown) {
-        dropdown.style.display =
-          dropdown.style.display === "none" ? "block" : "none";
-      }
-    });
-
-    // Fecha dropdown de utilizador e categorias ao clicar fora
     document.addEventListener("click", (e) => {
-      if (dropdown) dropdown.style.display = "none";
-      if (catsPanel && !e.target.closest("#navbar-cats")) {
-        catsBtn?.classList.remove("open");
-        catsPanel.classList.remove("open");
-      }
-    });
+      paineis.forEach((p) => { if (!p.zona.contains(e.target)) p.alternar(false); });
+    }, { signal });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      const aberto = paineis.find((p) => !p.painel.hidden);
+      aberto?.alternar(false);
+      aberto?.botao.focus();
+    }, { signal });
 
-    // --- Itens de navegação no dropdown ---
-    container.querySelectorAll(".dropdown-item[data-nav]").forEach((item) => {
-      item.addEventListener("click", () => router.navigate(item.dataset.nav));
-    });
-
-    // --- Estado ativo dos links ---
+    // --- Página actual ---
     const currentPath = router.getCurrentPath();
-    container.querySelectorAll(".navbar__nav a").forEach((link) => {
-      const target = link.getAttribute("href")?.replace(/^#/, "") || "";
-      if (target === currentPath) {
-        link.classList.add("active");
-      }
+    container.querySelectorAll("nav a, .navbar__menu a").forEach((link) => {
+      if (link.getAttribute("href") === `#${currentPath}`) link.setAttribute("aria-current", "page");
     });
 
-    // --- Logout (desktop dropdown + menu mobile) ---
     container.querySelectorAll(".js-logout").forEach((btn) => {
-      btn.addEventListener("click", () => auth.logout());
-    });
-
-    // --- Ícone de carrinho ---
-    container.querySelector("#navbar-cart")?.addEventListener("click", () => {
-      if (auth.isAuthenticated()) {
-        router.navigate("/lista");
-      } else {
-        toast.info("Faz login para aceder à tua lista de compras.");
-        router.navigate("/login");
-      }
+      btn.addEventListener("click", () => {
+        auth.logout();
+        // Já no início o hash não muda, por isso a navbar não se redesenhava
+        this.refresh(container);
+      });
     });
 
     // --- Sino de notificações ---
-    const notifBtn = container.querySelector("#navbar-notif-btn");
-    const notifPanel = container.querySelector("#notif-panel");
     const notifList = container.querySelector("#notif-list");
     const notifBadge = container.querySelector("#notif-badge");
 
@@ -320,38 +162,32 @@ export class Navbar {
 
       (data.alertas || []).forEach((a) => {
         items.push(`
-          <div class="navbar__notif-item ${a.visto ? "" : "navbar__notif-item--new"}" data-alert-id="${a.id}" data-produto-id="${a.id_produto}">
+          <a class="navbar__notif-item ${a.visto ? "" : "navbar__notif-item--new"}" href="#/produto?id=${Number(a.id_produto)}" data-alert-id="${Number(a.id)}">
             <strong><span class="icon">${bell}</span> Alerta de preço</strong>
-            <span>${a.produto_nome} — alvo ${Number(a.preco_alvo).toLocaleString("pt-PT", { style: "currency", currency: "AOA", maximumFractionDigits: 0 })}</span>
+            <span>${escapeHtml(a.produto_nome)}: chegou ao teu alvo de ${formatPrice(a.preco_alvo)}</span>
             <small>${new Date(a.notificado_em).toLocaleString("pt-PT")}</small>
-          </div>`);
+          </a>`);
       });
 
       (data.favoritos || []).forEach((f) => {
         const pct = Math.round(((f.preco_no_momento - f.preco_min_actual) / f.preco_no_momento) * 100);
         items.push(`
-          <div class="navbar__notif-item navbar__notif-item--drop" data-produto-id="${f.id_produto}">
-            <strong><span class="icon">${trendDown}</span> Queda de preço (${pct}%)</strong>
-            <span>${f.nome} — agora a ${Number(f.preco_min_actual).toLocaleString("pt-PT", { style: "currency", currency: "AOA", maximumFractionDigits: 0 })}</span>
-            <small>estavas a seguir desde ${new Date(f.favoritado_em).toLocaleDateString("pt-PT")}</small>
-          </div>`);
+          <a class="navbar__notif-item" href="#/produto?id=${Number(f.id_produto)}">
+            <strong><span class="icon">${trendDown}</span> Desceu ${pct}%</strong>
+            <span>${escapeHtml(f.nome)}: agora a ${formatPrice(f.preco_min_actual)}</span>
+            <small>Nos teus favoritos desde ${new Date(f.favoritado_em).toLocaleDateString("pt-PT")}</small>
+          </a>`);
       });
 
       notifList.innerHTML = items.length
         ? items.join("")
-        : '<span class="navbar__notif-empty">Sem notificações por agora.</span>';
+        : '<p class="navbar__notif-empty">Sem notificações por agora.</p>';
 
-      // Alertas não vistos → marca como visto ao clicar
-      notifList.querySelectorAll("[data-alert-id]").forEach((el) => {
-        el.addEventListener("click", async () => {
-          try { await api.patch(`/notifications/${el.dataset.alertId}/marcar-visto`, {}); } catch { /* silencioso */ }
-          router.navigate(`/produto?id=${el.dataset.produtoId ?? ""}`);
+      // Abrir um alerta marca-o como visto; a ligação trata da navegação
+      notifList.querySelectorAll("[data-alert-id]").forEach((item) => {
+        item.addEventListener("click", () => {
+          api.patch(`/notifications/${item.dataset.alertId}/marcar-visto`, {}).catch(() => {});
         });
-      });
-      // Quedas em favoritos → vai para o produto
-      notifList.querySelectorAll("[data-produto-id]").forEach((el) => {
-        el.addEventListener("click", () =>
-          router.navigate(`/produto?id=${el.dataset.produtoId}`));
       });
     };
 
@@ -367,58 +203,17 @@ export class Navbar {
         }
       } catch {
         if (notifList) notifList.innerHTML =
-          '<span class="navbar__notif-empty">Não foi possível carregar as notificações.</span>';
+          '<p class="navbar__notif-empty">Não foi possível carregar as notificações.</p>';
       }
     };
 
-    notifBtn?.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      const open = notifPanel.style.display === "none";
-      notifPanel.style.display = open ? "block" : "none";
-      if (open) {
-        await loadNotifs();
-        // Ao abrir, considera tudo visto visualmente
-        if (notifBadge) notifBadge.hidden = true;
-      }
-    });
-
-    document.addEventListener("click", (e) => {
-      if (notifPanel && !e.target.closest("#navbar-notif")) {
-        notifPanel.style.display = "none";
-      }
+    ligarPainel(el("navbar-notif"), el("navbar-notif-btn"), el("notif-panel"), async () => {
+      await loadNotifs();
+      // Ao abrir, considera tudo visto visualmente
+      if (notifBadge) notifBadge.hidden = true;
     });
 
     if (auth.isAuthenticated()) loadNotifs();
-
-    // --- Hamburger menu (mobile) ---
-    const hamburger = container.querySelector("#navbar-hamburger");
-    const mobileMenu = container.querySelector("#navbar-mobile-menu");
-    const mobileLinks = container.querySelectorAll(".navbar__nav--mobile a");
-
-    const closeMobileMenu = () => {
-      hamburger?.classList.remove("active");
-      mobileMenu?.classList.remove("active");
-      document.body.classList.remove("nav-open");
-    };
-
-    hamburger?.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const isOpen = hamburger.classList.toggle("active");
-      mobileMenu?.classList.toggle("active", isOpen);
-      document.body.classList.toggle("nav-open", isOpen);
-    });
-
-    // Fecha menu ao clicar em link
-    mobileLinks.forEach((link) => {
-      link.addEventListener("click", closeMobileMenu);
-    });
-
-    // Fecha menu ao clicar fora
-    document.addEventListener("click", (e) => {
-      if (!container.contains(e.target)) {
-        closeMobileMenu();
-      }
-    });
   }
 
   /**
@@ -442,7 +237,7 @@ export class Navbar {
     window.addEventListener("hashchange", () => {
       const currentPath = router.getCurrentPath();
       const hideNavbarRoutes = ["/login", "/cadastro", "/onboarding"];
-      document.body.classList.remove("nav-open");
+      document.body.classList.remove("search-in-page");
       if (hideNavbarRoutes.includes(currentPath)) {
         container.style.display = "none";
       } else {

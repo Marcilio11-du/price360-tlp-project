@@ -85,6 +85,18 @@ describe('top 3 e listagem agrupada', { skip: !temBD && 'TEST_DB_PORT não defin
     await db?.end();
   });
 
+  test('favoritos: preço e lojas só com stock; esgotado mostra o último preço', async () => {
+    const nomes = ['1 comum', '2 esgotado barato', '3 esgotado', '5 sem ofertas'];
+    for (const nome of nomes) await inserir('INSERT INTO Favorito (id_utilizador, id_produto) SELECT MIN(id), ? FROM Utilizador WHERE email = \'u0@teste.ao\'', [produto[nome]]);
+    const r = await pedir('GET', '/favorites', { token });
+    assert.equal(r.status, 200, JSON.stringify(r.corpo));
+    const ver = (nome) => {
+      const f = r.corpo.data.find((x) => x.id_produto === produto[nome]);
+      return [f.disponivel, f.preco_min, f.total_lojas];
+    };
+    assert.deepEqual(nomes.map(ver), [[true, 100000, 4], [true, 80, 2], [false, 70, 0], [false, null, 0]]);
+  });
+
   test('compare: campos novos sem perder os antigos', async () => {
     const d = await comparar('1 comum');
     assert.deepEqual([d.total_ofertas, d.total_elegiveis, d.top_ofertas.length], [4, 4, 3]);
@@ -158,6 +170,21 @@ describe('top 3 e listagem agrupada', { skip: !temBD && 'TEST_DB_PORT não defin
     assert.equal((await agrupar('?limit=100000')).paginacao.limit, 200);
     assert.equal((await agrupar('?offset=1')).paginacao.limit, 24);
     for (const mau of ['limit=0', 'limit=-1', 'limit=abc', 'limit=1;DROP', 'offset=-1', 'limit=', 'limit=1&limit=2']) {
+      assert.equal((await pedir('GET', `/store-products/grouped?${mau}`)).status, 400, mau);
+    }
+  });
+
+  test('grouped: ordenação numa lista fechada, igual com e sem paginação', async () => {
+    const nomes = async (c) => (await agrupar(`?categoria=${cat}${c}`)).data.map((p) => p.nome[0]).join('');
+    // 1: 100000-110000, 4 lojas; 2: 80-90, 2 lojas; 3: esgotado (último preço 75); 4: 40, 1 loja
+    const esperado = { nome: '1234', 'preco-asc': '4213', 'preco-desc': '1243', lojas: '1243', poupanca: '1243' };
+    for (const [ordem, resultado] of Object.entries(esperado)) {
+      assert.equal(await nomes(`&ordem=${ordem}`), resultado, `${ordem} sem paginação`);
+      const paginas = await Promise.all([0, 2].map((o) => nomes(`&ordem=${ordem}&limit=2&offset=${o}`)));
+      assert.equal(paginas.join(''), resultado, `${ordem} paginado`);
+    }
+    assert.deepEqual(Object.keys(esperado), [...require('../../src/models/priceComparisonModel').ORDENS_VALIDAS]);
+    for (const mau of ['ordem=', 'ordem=id', 'ordem=constructor', 'ordem=nome;DROP', 'ordem=nome&ordem=lojas']) {
       assert.equal((await pedir('GET', `/store-products/grouped?${mau}`)).status, 400, mau);
     }
   });

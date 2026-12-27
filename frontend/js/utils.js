@@ -5,23 +5,54 @@
  */
 
 /**
- * Formata um valor numérico como preço angolano (Kwanza).
- * Para valores >= 1000 usa separador de milhar no formato pt-PT (ex: "1.500,00 Kz").
- * Para valores < 1000 usa formato simples (ex: "950,00 Kz").
+ * Escapa texto para o meter em HTML (conteúdo ou atributo entre aspas).
+ * Obrigatório em tudo o que vem de lojas, utilizadores ou do URL.
+ *
+ * @param {*} texto
+ * @returns {string}
+ */
+export const escapeHtml = (texto) =>
+  String(texto ?? '').replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+/**
+ * Devolve o URL normalizado se for http ou https; null em qualquer outro caso
+ * (javascript:, data:, relativo, inválido).
+ *
+ * @param {*} url
+ * @returns {string|null}
+ */
+export const safeUrl = (url) => {
+  if (typeof url !== 'string') return null;
+  try {
+    const { protocol, href } = new URL(url.trim());
+    return protocol === 'https:' || protocol === 'http:' ? href : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Texto simples para comparar nomes: sem acentos, maiúsculas nem espaços a mais. */
+export const normalizar = (texto) =>
+  String(texto ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+/** "1 loja", "3 lojas". */
+export const plural = (n, singular, plural_ = `${singular}s`) => `${n} ${n === 1 ? singular : plural_}`;
+
+/**
+ * Formata um preço em kwanzas, no formato usado pela API nos motivos da
+ * recomendação: "295.990 Kz", ou "1.500,50 Kz" se houver cêntimos.
+ * Sem valor conhecido devolve "—": nunca um preço inventado.
  *
  * @param {number|string} value
- * @returns {string}  Ex: "1.500,00 Kz" ou "99,90 Kz"
+ * @returns {string}
  */
 export const formatPrice = (value) => {
   const num = Number(value);
-  if (isNaN(num)) return '0,00 Kz';
-
-  const formatted = num.toLocaleString('pt-PT', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  });
-
-  return `${formatted} Kz`;
+  if (value == null || value === '' || !Number.isFinite(num)) return '—';
+  const [inteiro, decimais] = num.toFixed(2).split('.');
+  // O espaço é inseparável, para "Kz" não ficar sozinho noutra linha
+  return `${inteiro.replace(/\B(?=(\d{3})+$)/g, '.')}${decimais === '00' ? '' : `,${decimais}`}\u00a0Kz`;
 };
 
 /**
@@ -87,11 +118,9 @@ export const getInitials = (firstName, lastName) => {
  */
 export const PRODUCT_PLACEHOLDER_IMG = `data:image/svg+xml;utf8,${encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-    <rect width="120" height="120" rx="16" fill="#eef1f5"/>
-    <path d="M60 28l26 13v30L60 84 34 71V41z" fill="none" stroke="#b8c2cf" stroke-width="3.5" stroke-linejoin="round"/>
-    <path d="M34 41l26 13 26-13M60 54v30" fill="none" stroke="#b8c2cf" stroke-width="3.5" stroke-linejoin="round"/>
-    <circle cx="86" cy="36" r="9" fill="#22c55e"/>
-    <path d="M82.4 36l2.6 2.6 4.6-5.2" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect width="120" height="120" rx="16" fill="#f4f1ec"/>
+    <path d="M60 28l26 13v30L60 84 34 71V41z" fill="none" stroke="#c4b8ab" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M34 41l26 13 26-13M60 54v30" fill="none" stroke="#c4b8ab" stroke-width="3.5" stroke-linejoin="round"/>
   </svg>`
 )}`;
 
@@ -105,10 +134,8 @@ export const PRODUCT_PLACEHOLDER_IMG = `data:image/svg+xml;utf8,${encodeURICompo
  * @returns {string} HTML
  */
 export const productImgHtml = (url, alt, cls = '') => {
-  const safeAlt = String(alt || 'Imagem do produto').replace(/"/g, '&quot;');
-  const valid = typeof url === 'string' && /^https?:\/\//i.test(url.trim());
-  const src = valid ? url.trim() : PRODUCT_PLACEHOLDER_IMG;
-  return `<img src="${src}" alt="${safeAlt}" class="${cls}" loading="lazy"
+  const src = safeUrl(url) || PRODUCT_PLACEHOLDER_IMG;
+  return `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" class="${cls}" loading="lazy" decoding="async"
     onerror="this.onerror=null;this.src='${PRODUCT_PLACEHOLDER_IMG}'">`;
 };
 

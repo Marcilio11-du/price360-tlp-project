@@ -9,7 +9,10 @@ import { api }         from '../api.js';
 import { auth }        from '../auth.js';
 import { router }      from '../router.js';
 import { toast }       from '../components/Toast.js';
-import { ProductCard } from '../components/ProductCard.js';
+import { productCardsHtml } from '../components/ProductCard.js';
+import { decorateProductCards } from '../components/FavoriteButton.js';
+import { estadoHtml } from '../components/CatalogStates.js';
+import { escapeHtml, safeUrl } from '../utils.js';
 import { Loader }      from '../components/Loader.js';
 import { observeNewElements } from '../animations.js';
 import { mail, phone, globe, pin, trash, star, starsHtml as iconsStarsHtml } from '../components/icons.js';
@@ -27,7 +30,7 @@ export default class StorePage {
 
     this.container.innerHTML = `
       <div class="store-page page-wrapper container">
-        <div id="store-content">${Loader.renderSpinner()}</div>
+        <div id="store-content">${Loader.render()}</div>
       </div>
     `;
 
@@ -64,12 +67,8 @@ export default class StorePage {
   renderError(message) {
     const el = this.container.querySelector('#store-content');
     if (!el) return;
-    el.innerHTML = `
-      <div class="products-page__empty">
-        <div class="empty-icon">!</div>
-        <h3>${message}</h3>
-        <p><a href="#/produtos" style="color:var(--color-accent-dark);font-weight:700;">Ver todos os produtos</a></p>
-      </div>`;
+    el.innerHTML = estadoHtml(message, 'Podes continuar a procurar no catálogo.',
+      '<a class="btn btn--primary" href="#/produtos">Ver todos os produtos</a>');
   }
 
   renderStore() {
@@ -78,32 +77,32 @@ export default class StorePage {
 
     const { nome, municipio, endereco, email, telefones = [], links = [], totalProdutos = 0 } = this.loja;
     const website = links.find(l => l.url || l.link) || null;
-    const websiteUrl = website ? (website.url || website.link) : null;
+    const websiteUrl = safeUrl(website?.url || website?.link);
 
     el.innerHTML = `
       <nav class="store-page__breadcrumb">
-        <a href="#/">Início</a><span>›</span><span>Lojas</span><span>›</span><strong>${nome}</strong>
+        <a href="#/">Início</a><span>›</span><strong>${escapeHtml(nome)}</strong>
       </nav>
 
       <header class="store-page__header animate-scroll">
-        <div class="store-page__avatar" aria-hidden="true">${(nome || '?')[0].toUpperCase()}</div>
+        <div class="store-page__avatar" aria-hidden="true">${escapeHtml((nome || '?')[0].toUpperCase())}</div>
         <div class="store-page__info">
-          <h1>${nome}</h1>
-          <p class="store-page__location"><span class="icon">${pin}</span> ${municipio}${endereco ? ` · ${endereco}` : ''}</p>
+          <h1>${escapeHtml(nome)}</h1>
+          <p class="store-page__location"><span class="icon">${pin}</span> ${escapeHtml(endereco || municipio)}</p>
           <div class="store-page__contacts">
-            ${email ? `<span><span class="icon">${mail}</span> ${email}</span>` : ''}
-            ${telefones.slice(0, 2).map(t => `<span><span class="icon">${phone}</span> ${t.n_telefone || t.telefone || t}</span>`).join('')}
-            ${websiteUrl ? `<a href="${websiteUrl}" target="_blank" rel="noopener noreferrer"><span class="icon">${globe}</span> Website</a>` : ''}
+            ${email ? `<span><span class="icon">${mail}</span> ${escapeHtml(email)}</span>` : ''}
+            ${telefones.slice(0, 2).map(t => `<span><span class="icon">${phone}</span> ${escapeHtml(t.n_telefone || t.telefone || t)}</span>`).join('')}
+            ${websiteUrl ? `<a href="${escapeHtml(websiteUrl)}" target="_blank" rel="noopener noreferrer"><span class="icon">${globe}</span> Website</a>` : ''}
           </div>
         </div>
         <div class="store-page__stats">
           <strong>${totalProdutos}</strong>
-          <span>produto${totalProdutos !== 1 ? 's' : ''} disponíve${totalProdutos !== 1 ? 'is' : 'l'}</span>
+          <span>produto${totalProdutos !== 1 ? 's' : ''} no catálogo</span>
         </div>
       </header>
 
       <h2 class="store-page__subtitle">Produtos nesta loja</h2>
-      <div class="products-page__grid" id="store-products-grid"></div>
+      <div class="products-grid" id="store-products-grid"></div>
 
       <section class="store-reviews" id="store-reviews-section">
         <h2 class="store-page__subtitle">Avaliações ${this.reviews.estatisticas?.total ? `(${this.reviews.estatisticas.total})` : ''}</h2>
@@ -143,12 +142,12 @@ export default class StorePage {
     const items = this.reviews.avaliacoes.map(av => `
       <li class="store-review animate-scroll" data-id="${av.id}">
         <div class="store-review__head">
-          <strong>${av.utilizador_nome}</strong>
+          <strong>${escapeHtml(av.utilizador_nome)}</strong>
           <span class="store-review__stars">${iconsStarsHtml(av.nota)}</span>
           <time>${new Date(av.created_at).toLocaleDateString('pt-PT')}</time>
           ${this._canDelete(av) ? `<button type="button" class="store-review__delete" data-id="${av.id}" aria-label="Remover avaliação"><span class="icon">${trash}</span></button>` : ''}
         </div>
-        ${av.comentario ? `<p>${av.comentario}</p>` : ''}
+        ${av.comentario ? `<p>${escapeHtml(av.comentario)}</p>` : ''}
       </li>`).join('');
 
     list.innerHTML = items || '<li class="store-reviews__empty">Ainda sem avaliações. Sê o primeiro!</li>';
@@ -237,46 +236,18 @@ export default class StorePage {
     if (!grid) return;
 
     if (this.produtos.length === 0) {
-      grid.innerHTML = `
-        <div class="products-page__empty" style="grid-column:1/-1;">
-          <div class="empty-icon">0</div>
-          <h3>Sem produtos publicados</h3>
-          <p>Esta loja ainda não tem ofertas no catálogo.</p>
-        </div>`;
+      grid.innerHTML = estadoHtml('Sem produtos publicados', 'Esta loja ainda não tem ofertas no catálogo.');
       return;
     }
 
-    // Reutiliza o ProductCard mapeando o preço directo da loja.
-    grid.innerHTML = this.produtos.map(p => new ProductCard({
+    // Mesmo cartão, com o preço desta loja e sem falar das outras.
+    grid.innerHTML = productCardsHtml(this.produtos.map((p) => ({
       id: p.id,
       nome: p.nome,
-      marca: p.marca,
-      descricao: p.descricao,
       preco_min: p.preco_loja,
-      total_lojas: 1,
-      quantidade_total: p.quantidade,
+      disponivel: p.quantidade > 0,
       imagem: p.imagem,
-    }).render()).join('');
-
-    grid.querySelectorAll('.product-card').forEach(card => {
-      card.style.cursor = 'pointer';
-      card.addEventListener('click', (e) => {
-        if (e.target.closest('.btn-add')) return;
-        router.navigate(`/produto?id=${card.dataset.id}`);
-      });
-    });
-
-    grid.querySelectorAll('.btn-add').forEach((btn, i) => {
-      btn.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        const { auth } = await import('../auth.js');
-        if (!auth.isAuthenticated()) { router.navigate('/login'); return; }
-        const p = this.produtos[i];
-        const { openAddToListModal } = await import('./ShoppingListPage.js');
-        openAddToListModal(p.id, p.nome);
-      });
-    });
-
-    observeNewElements();
+    })));
+    decorateProductCards(grid);
   }
 }
