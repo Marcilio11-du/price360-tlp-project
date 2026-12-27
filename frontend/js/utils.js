@@ -32,6 +32,22 @@ export const safeUrl = (url) => {
   }
 };
 
+/**
+ * URL de uma imagem guardada no próprio site ("assets/avatars/x.png") ou noutro
+ * endereço http(s); null em qualquer outro caso.
+ *
+ * @param {*} caminho
+ * @returns {string|null}
+ */
+export const safeImagePath = (caminho) => {
+  if (typeof caminho !== 'string' || !caminho.trim()) return null;
+  try {
+    return safeUrl(new URL(caminho.trim(), `${window.location.origin}/`).href);
+  } catch {
+    return null;
+  }
+};
+
 /** Texto simples para comparar nomes: sem acentos, maiúsculas nem espaços a mais. */
 export const normalizar = (texto) =>
   String(texto ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();

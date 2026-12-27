@@ -13,7 +13,10 @@
 import { router }          from './router.js';
 import { auth }            from './auth.js';
 import { initAnimations }  from './animations.js';
+import { api }             from './api.js';
 import { Navbar }          from './components/Navbar.js';
+import { toast }           from './components/Toast.js';
+import { continuarDepoisDeEntrar, pedirEntrada } from './entrada.js';
 
 // --- Páginas ---
 import HomePage            from './pages/HomePage.js';
@@ -31,10 +34,8 @@ import EmailVerificationPage from './pages/EmailVerificationPage.js';
 
 // ─── 1. Navbar persistente ────────────────────────────────────────────────────
 const navbarRoot = document.getElementById('navbar-root');
-if (navbarRoot) {
-  const navbar = new Navbar({ auth, router });
-  navbar.init(navbarRoot);
-}
+const navbar = new Navbar({ auth, router });
+if (navbarRoot) navbar.init(navbarRoot);
 
 // ─── 2. Registo de rotas ──────────────────────────────────────────────────────
 router.register('/',         (container) => new HomePage(container).render());
@@ -45,6 +46,7 @@ router.register('/onboarding', (container) => new OnboardingPage(container).rend
 router.register('/cadastro', () => router.navigate('/onboarding'));
 router.register('/verificar-email', (container) => new EmailVerificationPage(container).render());
 router.register('/lista',    (container) => new ShoppingListPage(container).render());
+router.register('/guardados', () => router.navigate('/lista', true));
 router.register('/profile',  (container) => new ProfilePage(container).render());
 router.register('/admin',    (container) => new AdminDashboardPage(container).render());
 router.register('/alertas',  (container) => new PriceAlertsPage(container).render());
@@ -55,39 +57,55 @@ router.register('/favoritos', (container) => new FavoritesPage(container).render
  * Retorno do fluxo OAuth (Google/Apple): o backend redirecciona para
  * #/autenticacao-social?token=…&novo=1 ou ?erro=….
  */
-router.register('/autenticacao-social', () => {
+router.register('/autenticacao-social', async () => {
   const query = window.location.hash.split('?')[1] || '';
   const params = new URLSearchParams(query);
   const token = params.get('token');
 
-  if (!token) {
-    import('./components/Toast.js').then(({ toast }) => {
-      toast.error(
-        'Autenticação social falhou: ' +
-        (params.get('erro') || 'resposta inválida').replace(/_/g, ' '),
-      );
-      router.navigate('/login');
-    });
+  // Decodifica o payload do JWT para reconstruir a sessão local
+  let payload = null;
+  try {
+    const bytes = atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'));
+    payload = JSON.parse(new TextDecoder().decode(Uint8Array.from(bytes, (c) => c.charCodeAt(0))));
+  } catch { /* sem token, ou token ilegível */ }
+
+  if (!payload?.id) {
+    toast.error(
+      'Autenticação social falhou: ' +
+      (params.get('erro') || 'resposta inválida').replace(/_/g, ' '),
+    );
+    router.navigate('/login', true);
     return;
   }
 
-  // Decodifica o payload do JWT para reconstruir a sessão local
-  const b64url = (s) =>
-    decodeURIComponent(
-      atob(s.replace(/-/g, '+').replace(/_/g, '/'))
-        .split('')
-        .map(c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'))
-        .join(''),
-    );
-  const payload = JSON.parse(b64url(token.split('.')[1]));
-  auth.setAuth(token, { id: payload.id, email: payload.email, role: payload.role });
+  const base = { id: payload.id, email: payload.email, role: payload.role };
+  auth.setAuth(token, base);
+  // O token não traz o nome nem a fotografia que a navbar mostra
+  const perfil = await api.get(`/users/${payload.id}`).catch(() => null);
+  if (perfil?.data) {
+    const { p_nome, u_nome, avatar_path } = perfil.data;
+    auth.setAuth(token, { ...base, p_nome, u_nome, avatar_path });
+  }
 
-  import('./components/Toast.js').then(({ toast }) => {
-    toast.success(params.get('novo') === '1'
-      ? 'Conta criada! Bem-vindo ao Xé Preço.'
-      : 'Sessão iniciada. Bem-vindo de volta!');
-    router.navigate('/');
-  });
+  if (!auth.isAuthenticated()) {
+    toast.error('Autenticação social falhou: a sessão não foi aceite.');
+    router.navigate('/login', true);
+    return;
+  }
+
+  toast.success(params.get('novo') === '1'
+    ? 'Conta criada! Bem-vindo ao Xé Preço.'
+    : 'Sessão iniciada. Bem-vindo de volta!');
+  await continuarDepoisDeEntrar();
+});
+
+/**
+ * O servidor recusou a sessão (o token dura 24 horas). Numa página pública
+ * continua-se como anónimo; numa que precisa de conta, pede-se para entrar.
+ */
+window.addEventListener('sessao-expirada', () => {
+  if (router.requerSessao()) pedirEntrada(null, { expirada: true });
+  else if (navbarRoot) navbar.refresh(navbarRoot);
 });
 
 /** Página 404 inline */
@@ -112,7 +130,6 @@ window.addEventListener('scroll', () => {
 
 // Navbar visibility on first load (Navbar.js handles subsequent route changes)
 {
-  const navbarRoot = document.getElementById('navbar-root');
   const currentPath = router.getCurrentPath();
   const hideNavbarRoutes = ['/login', '/cadastro', '/onboarding'];
   if (navbarRoot && hideNavbarRoutes.includes(currentPath)) {

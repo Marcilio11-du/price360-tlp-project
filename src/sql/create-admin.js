@@ -4,14 +4,23 @@
  * @module create-admin
  * @description Script para criar um utilizador administrador
  * 
- * Uso: node src/sql/create-admin.js
+ * Uso: ADMIN_EMAIL=... ADMIN_PASS=... node src/sql/create-admin.js
+ * A palavra-passe não tem valor por omissão: o repositório é partilhado.
  */
 
 require('dotenv').config();
 const bcrypt = require('bcryptjs');
 const db = require('../config/db');
 
+const { ADMIN_EMAIL, ADMIN_PASS } = process.env;
+const MIN_PASS = 10;
+
 const createAdminUser = async () => {
+  if (!ADMIN_EMAIL || !ADMIN_PASS || ADMIN_PASS.length < MIN_PASS) {
+    console.error(`Define ADMIN_EMAIL e ADMIN_PASS (mínimo ${MIN_PASS} caracteres).`);
+    process.exit(1);
+  }
+
   const connection = await db.getConnection();
 
   try {
@@ -23,9 +32,9 @@ const createAdminUser = async () => {
       u_nome: 'System',
       rua: 'Rua do Admin',
       municipio: 'Luanda',
-      email: 'admin@price360.ao',
+      email: ADMIN_EMAIL.trim().toLowerCase(),
       data_nascimento: '1990-01-01',
-      palavra_passe: 'Admin@123456',
+      palavra_passe: ADMIN_PASS,
       genero: 'outro',
       role: 'admin'
     };
@@ -48,8 +57,8 @@ const createAdminUser = async () => {
     // Inserir o admin
     await connection.query(
       `INSERT INTO Utilizador 
-      (p_nome, u_nome, rua, municipio, email, data_nascimento, palavra_passe, genero, role, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
+      (p_nome, u_nome, rua, municipio, email, data_nascimento, palavra_passe, genero, role, email_verificado, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NOW(), NOW())`,
       [
         adminData.p_nome,
         adminData.u_nome,
@@ -64,9 +73,8 @@ const createAdminUser = async () => {
     );
 
     console.log('Utilizador Admin criado com sucesso!\n');
-    console.log('Email:    admin@price360.ao');
-    console.log('Password: Admin@123456\n');
-    console.log('AVISO: Altere a senha após o primeiro login!\n');
+    console.log(`Email: ${adminData.email}
+`);
 
     await connection.end();
     process.exit(0);

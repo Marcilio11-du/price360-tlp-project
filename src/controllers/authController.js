@@ -29,7 +29,9 @@ const sendVerificationEmail = async (user, token) => {
   // O link abre a página de verificação no FRONTEND, que chama a API
   // e apresenta o resultado ao utilizador.
   const verificationLink = `${getFrontendUrl()}/#/verificar-email?token=${encodeURIComponent(token)}`;
-  const firstName = String(user.p_nome || '').trim();
+  // O nome é escolhido por quem se regista: não pode levar HTML para o email
+  const firstName = String(user.p_nome || '').trim()
+    .replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
   return sendMail({
     to: user.email,

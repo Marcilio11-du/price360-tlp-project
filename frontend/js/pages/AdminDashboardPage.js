@@ -6,6 +6,7 @@ import { modal }  from '../components/Modal.js';
 import { Loader } from '../components/Loader.js';
 import { plus, refresh, warning, search, starsHtml } from '../components/icons.js';
 import { observeNewElements } from '../animations.js';
+import { escapeHtml, safeUrl } from '../utils.js';
 
 /* ─── Secções disponíveis na sidebar ──────────────────────────── */
 const SECTIONS = [
@@ -36,7 +37,7 @@ export default class AdminDashboardPage {
             <div class="admin-sidebar__mark">X</div>
             <div>
               <h2>Admin</h2>
-              <p>${user?.p_nome || user?.email || 'Administrador'}</p>
+              <p>${escapeHtml(user?.p_nome || user?.email || 'Administrador')}</p>
             </div>
           </div>
           <nav class="admin-sidebar__nav">
@@ -106,7 +107,11 @@ export default class AdminDashboardPage {
         api.get('/categories'),
         api.get('/store-products/catalog-status'),
         api.get('/admin/scraping/config'),
-        api.get('/admin/scraping/status'),
+        // 503 quando o servidor arranca com ENABLE_SCRAPERS=false
+        api.get('/admin/scraping/status').catch((err) => {
+          if (err.status === 503) return null;
+          throw err;
+        }),
       ]);
 
       const totalUtilizadores = (users.data || []).length;
@@ -120,7 +125,8 @@ export default class AdminDashboardPage {
       const scrapers  = cfg.scrapers || [];
       const activos   = scrapers.filter(s => s.ativo).length;
 
-      const st    = scrapingStatus.data || {};
+      const scrapersLigados = Boolean(scrapingStatus);
+      const st    = scrapingStatus?.data || {};
       const stats = st.ultimasEstatisticas || null;
       const statsScrapers = stats?.scrapers || {};
       const ultimaExecFmt = st.ultimaExecucao
@@ -184,13 +190,13 @@ export default class AdminDashboardPage {
                   ${st.emExecucao
                     ? '<span style="display:inline-flex;align-items:center;gap:.4rem;font-size:var(--font-size-xs);font-weight:700;color:#e6740a;"><span style="width:8px;height:8px;border-radius:50%;background:#e6740a;animation:pulse-dot 1.2s infinite;"></span>Em execução…</span>'
                     : ''}
-                  <button id="btn-run-scrapers" class="btn btn--primary btn--sm" ${st.emExecucao ? 'disabled' : ''}>
+                  <button id="btn-run-scrapers" class="btn btn--primary btn--sm" ${st.emExecucao || !scrapersLigados ? 'disabled' : ''}>
                     ${st.emExecucao ? 'A correr…' : 'Correr scrapers agora'}
                   </button>
                 </div>
               </div>
-              <p style="font-size:var(--font-size-xs);color:var(--color-gray-500);margin-bottom:.75rem;">
-                Última execução: ${ultimaExecFmt}${stats ? ` · <span class="icon">${plus}</span> ${stats.totalInserts ?? 0} inserções · <span class="icon">${refresh}</span> ${stats.totalUpdates ?? 0} actualizações · <span class="icon">${warning}</span> ${stats.totalErrors ?? 0} erros` : ''}
+              <p style="font-size:var(--font-size-xs);color:var(--color-text-muted);margin:.75rem 1.25rem;">
+                ${scrapersLigados ? `Última execução: ${escapeHtml(ultimaExecFmt)}` : 'Os scrapers estão desligados neste servidor.'}${stats ? ` · <span class="icon">${plus}</span> ${stats.totalInserts ?? 0} inserções · <span class="icon">${refresh}</span> ${stats.totalUpdates ?? 0} actualizações · <span class="icon">${warning}</span> ${stats.totalErrors ?? 0} erros` : ''}
               </p>
               <div class="admin-table-wrapper">
                 <table class="admin-table">
@@ -202,7 +208,7 @@ export default class AdminDashboardPage {
                       const r = statsScrapers[s.codigo];
                       return `
                         <tr>
-                          <td><strong>${s.nome}</strong></td>
+                          <td><strong>${escapeHtml(s.nome)}</strong></td>
                           <td>${s.ativo
                             ? '<span style="color:#2e7d32;font-weight:700;">activo</span>'
                             : '<span style="color:#9e9e9e;">inactivo</span>'}</td>
@@ -311,17 +317,19 @@ export default class AdminDashboardPage {
                 </tr>
               </thead>
               <tbody>
-                ${lojas.map(l => `
+                ${lojas.map(l => {
+                  const website = escapeHtml(safeUrl(linksMap[l.id]) || '');
+                  return `
                   <tr data-id="${l.id}">
                     <td>${l.id}</td>
-                    <td><strong>${l.nome}</strong></td>
-                    <td>${l.nif || '—'}</td>
-                    <td>${l.municipio || '—'}</td>
-                    <td>${l.email || '—'}</td>
+                    <td><strong>${escapeHtml(l.nome)}</strong></td>
+                    <td>${escapeHtml(l.nif || '—')}</td>
+                    <td>${escapeHtml(l.municipio || '—')}</td>
+                    <td>${escapeHtml(l.email || '—')}</td>
                     <td>
-                      ${linksMap[l.id]
-                        ? `<a href="${linksMap[l.id]}" target="_blank" rel="noopener noreferrer"
-                              style="color:var(--color-accent);font-size:0.8rem;display:inline-flex;align-items:center;gap:0.35rem;font-weight:600" title="${linksMap[l.id]}">
+                      ${website
+                        ? `<a href="${website}" target="_blank" rel="noopener noreferrer"
+                              style="color:var(--color-accent);font-size:0.8rem;display:inline-flex;align-items:center;gap:0.35rem;font-weight:600" title="${website}">
                              <svg viewBox="0 0 24 24" aria-hidden="true" style="width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round"><path d="M14 4h6v6"/><path d="M10 14 20 4"/><path d="M20 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h5"/></svg>
                              Abrir
                            </a>`
@@ -343,7 +351,8 @@ export default class AdminDashboardPage {
                       </div>
                     </td>
                   </tr>
-                `).join('')}
+                `;
+                }).join('')}
               </tbody>
             </table>
           </div>
@@ -352,7 +361,7 @@ export default class AdminDashboardPage {
 
       this._bindLojaEvents(main, lojas, linksMap);
     } catch (err) {
-      main.innerHTML = `<p style="padding:2rem;color:#757575">Erro ao carregar lojas: ${err.message}</p>`;
+      main.innerHTML = `<p style="padding:2rem;color:#757575">Erro ao carregar lojas: ${escapeHtml(err.message)}</p>`;
     }
   }
 
@@ -413,28 +422,28 @@ export default class AdminDashboardPage {
         <div class="form-grid">
           <div class="form-group">
             <label>Nome *</label>
-            <input id="lf-nome" type="text" value="${isEdit ? loja.nome : ''}" placeholder="Ex: NCR Angola" />
+            <input id="lf-nome" type="text" value="${escapeHtml(isEdit ? loja.nome : '')}" placeholder="Ex: NCR Angola" />
           </div>
           <div class="form-group">
             <label>NIF *</label>
-            <input id="lf-nif" type="text" value="${isEdit ? (loja.nif||'') : ''}" placeholder="Ex: 5000001234" />
+            <input id="lf-nif" type="text" value="${escapeHtml(isEdit ? (loja.nif||'') : '')}" placeholder="Ex: 5000001234" />
           </div>
           <div class="form-group">
             <label>Endereço</label>
-            <input id="lf-endereco" type="text" value="${isEdit ? (loja.endereco||'') : ''}" placeholder="Ex: Av. 21 de Janeiro" />
+            <input id="lf-endereco" type="text" value="${escapeHtml(isEdit ? (loja.endereco||'') : '')}" placeholder="Ex: Av. 21 de Janeiro" />
           </div>
           <div class="form-group">
             <label>Município</label>
-            <input id="lf-municipio" type="text" value="${isEdit ? (loja.municipio||'') : ''}" placeholder="Ex: Luanda" />
+            <input id="lf-municipio" type="text" value="${escapeHtml(isEdit ? (loja.municipio||'') : '')}" placeholder="Ex: Luanda" />
           </div>
           <div class="form-group">
             <label>Email</label>
-            <input id="lf-email" type="email" value="${isEdit ? (loja.email||'') : ''}" placeholder="Ex: geral@ncrangola.com" />
-            <input id="lf-codigo" type="text" value="${isEdit ? (loja.codigo||'') : ''}" placeholder="Código opcional: ncr" />
+            <input id="lf-email" type="email" value="${escapeHtml(isEdit ? (loja.email||'') : '')}" placeholder="Ex: geral@ncrangola.com" />
+            <input id="lf-codigo" type="text" value="${escapeHtml(isEdit ? (loja.codigo||'') : '')}" placeholder="Código opcional: ncr" />
           </div>
           <div class="form-group">
             <label>Website (URL)</label>
-            <input id="lf-link" type="url" value="${lojaLink}" placeholder="Ex: https://www.ncrangola.com" />
+            <input id="lf-link" type="url" value="${escapeHtml(lojaLink)}" placeholder="Ex: https://www.ncrangola.com" />
           </div>
         </div>
         <div class="form-actions">
@@ -519,19 +528,19 @@ export default class AdminDashboardPage {
                     <td>${u.id}</td>
                     <td>
                       <div class="admin-table__user">
-                        <div class="admin-table__avatar">${(u.p_nome||'?')[0].toUpperCase()}</div>
+                        <div class="admin-table__avatar">${escapeHtml((u.p_nome||'?')[0].toUpperCase())}</div>
                         <div>
-                          <div class="admin-table__name">${u.p_nome||''} ${u.u_nome||''}</div>
+                          <div class="admin-table__name">${escapeHtml(u.p_nome||'')} ${escapeHtml(u.u_nome||'')}</div>
                         </div>
                       </div>
                     </td>
-                    <td>${u.email}</td>
+                    <td>${escapeHtml(u.email)}</td>
                     <td>
                       <span class="admin-badge ${u.role === 'admin' ? 'admin-badge--admin' : 'admin-badge--active'}">
-                        ${u.role || 'user'}
+                        ${escapeHtml(u.role || 'user')}
                       </span>
                     </td>
-                    <td>${u.municipio||'—'}</td>
+                    <td>${escapeHtml(u.municipio||'—')}</td>
                     <td>
                       <span class="admin-badge ${u.deleted_at ? 'admin-badge--deleted' : 'admin-badge--active'}">
                         ${u.deleted_at ? 'Inativo' : 'Ativo'}
@@ -559,7 +568,7 @@ export default class AdminDashboardPage {
       this._bindUserEvents(main, users);
       this._bindTableSearch(main);
     } catch (err) {
-      main.innerHTML = `<p style="padding:2rem;color:#757575">Erro ao carregar utilizadores: ${err.message}</p>`;
+      main.innerHTML = `<p style="padding:2rem;color:#757575">Erro ao carregar utilizadores: ${escapeHtml(err.message)}</p>`;
     }
   }
 
@@ -627,6 +636,8 @@ export default class AdminDashboardPage {
   _showUserForm(main, user) {
     const wrapper = main.querySelector('#user-form-wrapper');
     const isEdit  = Boolean(user);
+    // A própria palavra-passe pede a actual, o que só existe no Perfil
+    const eProprio = isEdit && Number(user.id) === Number(auth.getUser()?.id);
 
     wrapper.innerHTML = `
       <div class="admin-inline-form">
@@ -634,19 +645,20 @@ export default class AdminDashboardPage {
         <div class="form-grid">
           <div class="form-group">
             <label>Primeiro nome *</label>
-            <input id="uf-pnome" type="text" value="${isEdit ? (user.p_nome||'') : ''}" placeholder="Ex: João" />
+            <input id="uf-pnome" type="text" value="${escapeHtml(isEdit ? (user.p_nome||'') : '')}" placeholder="Ex: João" />
           </div>
           <div class="form-group">
             <label>Último nome *</label>
-            <input id="uf-unome" type="text" value="${isEdit ? (user.u_nome||'') : ''}" placeholder="Ex: Silva" />
+            <input id="uf-unome" type="text" value="${escapeHtml(isEdit ? (user.u_nome||'') : '')}" placeholder="Ex: Silva" />
           </div>
           <div class="form-group">
             <label>Email *</label>
-            <input id="uf-email" type="email" value="${isEdit ? (user.email||'') : ''}" placeholder="Ex: joao@exemplo.ao" />
+            <input id="uf-email" type="email" value="${escapeHtml(isEdit ? (user.email||'') : '')}" placeholder="Ex: joao@exemplo.ao" />
           </div>
           <div class="form-group">
             <label>${isEdit ? 'Nova palavra-passe (deixar em branco para manter)' : 'Palavra-passe *'}</label>
-            <input id="uf-pass" type="password" placeholder="${isEdit ? 'Nova palavra-passe...' : 'Mínimo 6 caracteres'}" />
+            <input id="uf-pass" type="password" autocomplete="new-password" ${eProprio ? 'disabled' : ''}
+              placeholder="${eProprio ? 'A tua muda-se no Perfil' : isEdit ? 'Nova palavra-passe...' : 'Mínimo 8 caracteres'}" />
           </div>
           <div class="form-group">
             <label>Role</label>
@@ -657,11 +669,11 @@ export default class AdminDashboardPage {
           </div>
           <div class="form-group">
             <label>Município</label>
-            <input id="uf-municipio" type="text" value="${isEdit ? (user.municipio||'') : ''}" placeholder="Ex: Luanda" />
+            <input id="uf-municipio" type="text" value="${escapeHtml(isEdit ? (user.municipio||'') : '')}" placeholder="Ex: Luanda" />
           </div>
           <div class="form-group">
             <label>Rua / Endereço</label>
-            <input id="uf-rua" type="text" value="${isEdit ? (user.rua||'') : ''}" placeholder="Ex: Av. 21 de Janeiro" />
+            <input id="uf-rua" type="text" value="${escapeHtml(isEdit ? (user.rua||'') : '')}" placeholder="Ex: Av. 21 de Janeiro" />
           </div>
           <div class="form-group">
             <label>Género</label>
@@ -761,7 +773,7 @@ export default class AdminDashboardPage {
         <div class="log-list">
           ${filtered.map(e => {
             const ts   = e.timestamp ? new Date(e.timestamp).toLocaleString('pt-PT') : '—';
-            const lvl  = e.level || 'RAW';
+            const lvl  = escapeHtml(e.level || 'RAW');
             const meta = Object.entries(e)
               .filter(([k]) => !['timestamp','level','message'].includes(k))
               .map(([k,v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`)
@@ -771,8 +783,8 @@ export default class AdminDashboardPage {
                 <span class="log-entry__time">${ts}</span>
                 <span class="log-entry__level log-entry__level--${lvl}">${lvl}</span>
                 <div>
-                  <div class="log-entry__msg">${e.message || '—'}</div>
-                  ${meta ? `<div class="log-entry__meta">${meta}</div>` : ''}
+                  <div class="log-entry__msg">${escapeHtml(e.message || '—')}</div>
+                  ${meta ? `<div class="log-entry__meta">${escapeHtml(meta)}</div>` : ''}
                 </div>
               </div>`;
           }).join('')}
@@ -787,7 +799,7 @@ export default class AdminDashboardPage {
         renderEntries();
       } catch (err) {
         main.querySelector('#log-list-wrapper').innerHTML =
-          `<div class="log-empty" style="color:#C62828">Erro ao carregar logs: ${err.message}</div>`;
+          `<div class="log-empty" style="color:#C62828">Erro ao carregar logs: ${escapeHtml(err.message)}</div>`;
       }
     };
 
@@ -836,10 +848,10 @@ export default class AdminDashboardPage {
                 ${avaliacoes.map(av => `
                   <tr>
                     <td>${av.id}</td>
-                    <td><strong>${av.loja_nome}</strong></td>
-                    <td>${av.utilizador_nome} ${av.utilizador_unome || ''}<br><span style="color:var(--color-gray-600);font-size:.78rem;">${av.utilizador_email}</span></td>
+                    <td><strong>${escapeHtml(av.loja_nome)}</strong></td>
+                    <td>${escapeHtml(av.utilizador_nome)} ${escapeHtml(av.utilizador_unome || '')}<br><span style="color:var(--color-gray-600);font-size:.78rem;">${escapeHtml(av.utilizador_email)}</span></td>
                     <td>${starsHtml(av.nota)}</td>
-                    <td style="max-width:320px;">${av.comentario || '—'}</td>
+                    <td style="max-width:320px;">${escapeHtml(av.comentario || '—')}</td>
                     <td>${new Date(av.created_at).toLocaleDateString('pt-PT')}</td>
                     <td>
                       <button class="btn btn--danger btn--sm" data-review-id="${av.id}" data-store-id="${av.id_loja}">Eliminar</button>
@@ -865,7 +877,7 @@ export default class AdminDashboardPage {
         });
       });
     } catch (err) {
-      main.innerHTML = `<p style="padding:2rem;color:#757575">Erro ao carregar avaliações: ${err.message}</p>`;
+      main.innerHTML = `<p style="padding:2rem;color:#757575">Erro ao carregar avaliações: ${escapeHtml(err.message)}</p>`;
     }
   }
 
@@ -876,7 +888,7 @@ export default class AdminDashboardPage {
     return `
       <div class="admin-search">
         <span class="icon">${search}</span>
-        <input type="search" class="admin-search__input" placeholder="${placeholder}" autocomplete="off" />
+        <input type="search" class="admin-search__input" placeholder="${escapeHtml(placeholder)}" autocomplete="off" />
       </div>`;
   }
 
@@ -923,7 +935,7 @@ export default class AdminDashboardPage {
               <tbody>
                 ${rows.map(row => `
                   <tr>
-                    ${fields.map(f => `<td>${row[f] ?? '—'}</td>`).join('')}
+                    ${fields.map(f => `<td>${escapeHtml(row[f] ?? '—')}</td>`).join('')}
                     <td>
                       <span class="admin-badge ${row.deleted_at ? 'admin-badge--deleted' : 'admin-badge--active'}">
                         ${row.deleted_at ? 'Inativo' : 'Ativo'}
@@ -959,7 +971,7 @@ export default class AdminDashboardPage {
             body: editableFields.map((f, i) => `
               <div class="form-group">
                 <label>${editHeaders[i]}</label>
-                <input type="text" id="ef-${f}" value="${row[f] ?? ''}" />
+                <input type="text" id="ef-${f}" value="${escapeHtml(row[f] ?? '')}" />
               </div>`).join(''),
             confirmText: 'Guardar',
             onConfirm: async () => {

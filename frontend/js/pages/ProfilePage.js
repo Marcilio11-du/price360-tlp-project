@@ -3,14 +3,15 @@ import { auth } from "../auth.js";
 import { router } from "../router.js";
 import { toast } from "../components/Toast.js";
 import { observeNewElements } from "../animations.js";
+import { escapeHtml, safeImagePath } from "../utils.js";
 
 /**
  * Página de Perfil do Utilizador (com avatar, dados pessoais e preferências)
  * Implementa um design tipo Instagram com pré-preenchimento de dados.
  */
 class ProfilePage {
-  constructor() {
-    this.container = document.getElementById("app");
+  constructor(container) {
+    this.container = container;
     this.currentUser = null;
     this.isUploadingAvatar = false;
   }
@@ -67,8 +68,8 @@ class ProfilePage {
               <div class="profile-avatar-preview" id="avatar-preview">
                 <img 
                   id="avatar-image"
-                  src="${this.getAvatarSrc()}" 
-                  alt="Avatar de ${this.currentUser.p_nome}" 
+                  src="${escapeHtml(this.getAvatarSrc())}" 
+                  alt="Avatar de ${escapeHtml(this.currentUser.p_nome)}" 
                   class="profile-avatar-preview__img"
                   onerror="this.src='./assets/logo.png'" />
               </div>
@@ -96,9 +97,9 @@ class ProfilePage {
             <!-- Informações ao lado do avatar -->
             <div class="profile-info-section">
               <div class="profile-info-header">
-                <h1 class="profile-username">${this.currentUser.p_nome} ${this.currentUser.u_nome || ''}</h1>
-                <p class="profile-email">${this.currentUser.email}</p>
-                <p class="profile-bio">${this.currentUser.municipio || 'Utilizador Xé Preço'}</p>
+                <h1 class="profile-username">${escapeHtml(this.currentUser.p_nome)} ${escapeHtml(this.currentUser.u_nome || '')}</h1>
+                <p class="profile-email">${escapeHtml(this.currentUser.email)}</p>
+                <p class="profile-bio">${escapeHtml(this.currentUser.municipio || 'Utilizador Xé Preço')}</p>
               </div>
               <div class="profile-stats">
                 <div class="profile-stat">
@@ -120,7 +121,7 @@ class ProfilePage {
                     type="text"
                     id="profile-p-nome"
                     name="p_nome"
-                    value="${this.currentUser.p_nome || ''}"
+                    value="${escapeHtml(this.currentUser.p_nome || '')}"
                     placeholder="Primeiro nome"
                     required />
                 </div>
@@ -130,7 +131,7 @@ class ProfilePage {
                     type="text"
                     id="profile-u-nome"
                     name="u_nome"
-                    value="${this.currentUser.u_nome || ''}"
+                    value="${escapeHtml(this.currentUser.u_nome || '')}"
                     placeholder="Último nome"
                     required />
                 </div>
@@ -142,7 +143,7 @@ class ProfilePage {
                   type="email"
                   id="profile-email"
                   name="email"
-                  value="${this.currentUser.email || ''}"
+                  value="${escapeHtml(this.currentUser.email || '')}"
                   placeholder="email@exemplo.com"
                   required
                   autocomplete="email" />
@@ -164,6 +165,7 @@ class ProfilePage {
                     <option value="">Selecciona o género</option>
                     <option value="masculino" ${this.currentUser.genero === 'masculino' ? 'selected' : ''}>Masculino</option>
                     <option value="feminino" ${this.currentUser.genero === 'feminino' ? 'selected' : ''}>Feminino</option>
+                    <option value="outro" ${this.currentUser.genero === 'outro' ? 'selected' : ''}>Outro ou prefiro não dizer</option>
                   </select>
                 </div>
               </div>
@@ -175,7 +177,7 @@ class ProfilePage {
                     type="text"
                     id="profile-rua"
                     name="rua"
-                    value="${this.currentUser.rua || ''}"
+                    value="${escapeHtml(this.currentUser.rua || '')}"
                     placeholder="Rua, avenida, etc."
                     required />
                 </div>
@@ -185,7 +187,7 @@ class ProfilePage {
                     type="text"
                     id="profile-municipio"
                     name="municipio"
-                    value="${this.currentUser.municipio || ''}"
+                    value="${escapeHtml(this.currentUser.municipio || '')}"
                     placeholder="Município de residência"
                     required />
                 </div>
@@ -203,11 +205,11 @@ class ProfilePage {
                   type="text"
                   id="profile-municipio-preferencial"
                   name="municipio_preferencial"
-                  value="${this.currentUser.municipio_preferencial || ''}"
-                  placeholder="Ex.: Lisboa, Porto, Braga..."
+                  value="${escapeHtml(this.currentUser.municipio_preferencial || '')}"
+                  placeholder="Ex.: Viana, Belas, Lubango"
                   autocomplete="off" />
                 <small class="form-help">
-                  Esta preferência será usada para filtrar lojas e preços mais próximos de ti.
+                  Com preços parecidos, recomendamos a loja que fica neste município.
                 </small>
               </div>
             </form>
@@ -225,6 +227,31 @@ class ProfilePage {
             </div>
           </section>
 
+          <!-- Palavra-passe: formulário à parte, com o seu próprio botão -->
+          <section class="profile-section profile-data-section">
+            <h2 class="profile-section__title">Palavra-passe</h2>
+            ${this.currentUser.login_social?.length ? `
+              <p class="form-help">Entras com ${this.currentUser.login_social.map((p) => (p === 'apple' ? 'a Apple' : 'o Google')).join(' ou ')}.
+                Só podes mudar a palavra-passe se já tinhas criado uma no Xé Preço.</p>` : ''}
+            <form class="profile-form" id="password-form">
+              <input type="text" autocomplete="username" value="${escapeHtml(this.currentUser.email)}" hidden>
+              <div class="profile-form-row">
+                <div class="form-group profile-form-group">
+                  <label for="profile-pass-actual">Palavra-passe actual</label>
+                  <input type="password" id="profile-pass-actual" name="palavra_passe_actual"
+                         autocomplete="current-password" required>
+                </div>
+                <div class="form-group profile-form-group">
+                  <label for="profile-pass-nova">Palavra-passe nova</label>
+                  <input type="password" id="profile-pass-nova" name="palavra_passe"
+                         autocomplete="new-password" minlength="8" required>
+                  <small class="form-help">Pelo menos 8 caracteres.</small>
+                </div>
+              </div>
+              <button class="btn btn--outline">Mudar palavra-passe</button>
+            </form>
+          </section>
+
         </div>
       </div>
     `;
@@ -238,13 +265,8 @@ class ProfilePage {
    * Retorna o avatar existente ou uma imagem padrão.
    */
   getAvatarSrc() {
-    if (this.currentUser?.avatar_path) {
-      // Se o caminho não começar com / ou http, adicionar /
-      const path = this.currentUser.avatar_path.startsWith('/') 
-        ? this.currentUser.avatar_path 
-        : '/' + this.currentUser.avatar_path;
-      return path;
-    }
+    const guardado = safeImagePath(this.currentUser?.avatar_path);
+    if (guardado) return guardado;
     return "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%23efefef' width='100' height='100'/%3E%3Ctext x='50' y='60' text-anchor='middle' font-size='40' font-weight='600' fill='%23999'%3E%3F%3C/text%3E%3C/svg%3E";
   }
 
@@ -284,6 +306,11 @@ class ProfilePage {
     removeAvatarBtn?.addEventListener("click", (e) => {
       e.preventDefault();
       this.handleRemoveAvatar();
+    });
+
+    this.container.querySelector("#password-form")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      this.handleChangePassword(e.currentTarget);
     });
 
     // Guardar Perfil (dados pessoais + preferências)
@@ -369,7 +396,7 @@ class ProfilePage {
       const apiBase = window.localStorage.getItem('price360_api_base') ||
                       `${window.location.origin}/api/v1`;
       const baseUrl = apiBase.replace('/api/v1', '');
-      const endpoint = `/api/v1/users/${this.currentUser.id}/upload-avatar`;
+      const endpoint = `/api/v1/users/${escapeHtml(this.currentUser.id)}/upload-avatar`;
 
       const response = await fetch(`${baseUrl}${endpoint}`, {
         method: 'POST',
@@ -458,6 +485,21 @@ class ProfilePage {
     } catch (error) {
       console.error("Erro ao remover avatar:", error);
       toast.error(error.message || "Falha ao remover avatar.");
+    }
+  }
+
+  /** Muda a palavra-passe; a API confirma a actual. */
+  async handleChangePassword(form) {
+    const btn = form.querySelector('button');
+    btn.disabled = true;
+    try {
+      await api.put(`/users/${this.currentUser.id}`, Object.fromEntries(new FormData(form)));
+      form.reset();
+      toast.success('Palavra-passe mudada.');
+    } catch (error) {
+      toast.error(error.details?.[0] || error.message || 'Não foi possível mudar a palavra-passe.');
+    } finally {
+      btn.disabled = false;
     }
   }
 

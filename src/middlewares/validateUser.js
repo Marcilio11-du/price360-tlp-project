@@ -181,6 +181,7 @@ const validateUpdateUser = (req, res, next) => {
     "email",
     "data_nascimento",
     "palavra_passe",
+    "palavra_passe_actual",
     "genero",
     "role",
     "municipio_preferencial",
@@ -239,6 +240,13 @@ const validateUpdateUser = (req, res, next) => {
     if (req.body[field] !== undefined && !req.body[field]) {
       errors.push(`O campo ${field} nao pode ser vazio.`);
     }
+  }
+
+  if (
+    req.body.palavra_passe_actual !== undefined &&
+    typeof req.body.palavra_passe_actual !== "string"
+  ) {
+    errors.push("O campo palavra_passe_actual deve ser texto.");
   }
 
   // O caminho só é definido pelo upload; aqui serve apenas para remover o avatar.

@@ -48,8 +48,6 @@
   color: var(--color-text-muted);
 }
 
-.favorites-page .products-page__count { margin-bottom: var(--space-4); }
-
 .products-page__more {
   display: flex;
   flex-direction: column;

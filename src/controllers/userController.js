@@ -185,7 +185,12 @@ const getUserById = async (req, res) => {
       return sendError(res, 404, "Utilizador nao encontrado.");
     }
 
-    return sendSuccess(res, 200, userModel.toPublicUser(user), "Utilizador encontrado com sucesso.");
+    return sendSuccess(
+      res,
+      200,
+      { ...userModel.toPublicUser(user), login_social: await userModel.getSocialProviders(userId) },
+      "Utilizador encontrado com sucesso.",
+    );
   } catch (error) {
     console.error("Erro ao obter utilizador por id:", error);
     return sendError(res, 500, "Falha interna ao obter utilizador.");
@@ -244,6 +249,11 @@ const createUser = async (req, res) => {
  * e o link de confirmação segue para o endereço novo; se o email não puder ser
  * enviado, nada é alterado (caso contrário a conta ficaria bloqueada).
  *
+ * Mudar a própria palavra-passe, admin incluído, exige `palavra_passe_actual`:
+ * uma sessão roubada não chega para ficar com a conta. Vale também para contas
+ * criadas com o Google ou a Apple, que têm uma palavra-passe aleatória: continuam
+ * a entrar por aí e não podem definir outra sem recuperação por email.
+ *
  * @route  PUT /users/:id
  * @param  {import('express').Request}  req - `req.params.id` + body validado por `validateUpdateUser`.
  * @param  {import('express').Response} res
@@ -252,7 +262,8 @@ const createUser = async (req, res) => {
 const updateUser = async (req, res) => {
   try {
     const userId = Number(req.params.id);
-    const payload = { ...req.body };
+    // A palavra-passe actual só confirma quem pede; nunca chega ao model
+    const { palavra_passe_actual: passeActual, ...payload } = req.body;
     // actorId header ignored because audit user-id columns were removed
     const isAdminUser = req.user.role === "admin";
 
@@ -298,6 +309,19 @@ const updateUser = async (req, res) => {
     }
 
     if (payload.palavra_passe) {
+      // 400 e não 401: a sessão é válida, o que falhou foi a confirmação
+      if (
+        userId === Number(req.user.id) &&
+        !(await bcrypt.compare(passeActual || "", existingUser.palavra_passe))
+      ) {
+        return sendError(
+          res,
+          400,
+          passeActual
+            ? "A palavra-passe actual não está certa."
+            : "Escreve a palavra-passe actual para a mudares.",
+        );
+      }
       payload.palavra_passe = await bcrypt.hash(
         payload.palavra_passe,
         SALT_ROUNDS,

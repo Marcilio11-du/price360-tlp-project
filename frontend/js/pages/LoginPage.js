@@ -1,9 +1,9 @@
 import { api } from "../api.js";
 import { auth } from "../auth.js";
-import { router } from "../router.js";
 import { toast } from "../components/Toast.js";
 import { mail } from "../components/icons.js";
-import { Navbar } from "../components/Navbar.js";
+import { continuarDepoisDeEntrar, motivoDaEntrada } from "../entrada.js";
+import { escapeHtml } from "../utils.js";
 import { requestResend } from "../components/EmailVerificationUI.js";
 import { observeNewElements } from "../animations.js";
 
@@ -14,7 +14,8 @@ export default class LoginPage {
 
   render() {
     if (auth.isAuthenticated()) {
-      router.navigate("/");
+      // Ex.: entrou noutro separador entretanto
+      continuarDepoisDeEntrar();
       return;
     }
 
@@ -41,7 +42,7 @@ export default class LoginPage {
                 <img class="login-logo" src="./assets/logo.png" alt="Xé Preço"
                   onerror="this.style.display='none'" />
                 <h1 class="ob-step__title">Bem-vindo de volta</h1>
-                <p class="ob-step__subtitle">Entra na tua conta para gerir as tuas listas de compras.</p>
+                <p class="ob-step__subtitle" id="login-motivo">${escapeHtml(motivoDaEntrada() || "Entra para veres as tuas listas, favoritos e alertas.")}</p>
               </div>
 
               <form class="ob-fields login-fields" id="login-form" novalidate>
@@ -67,27 +68,6 @@ export default class LoginPage {
               <p class="onboarding__login-link">
                 Ainda não tens conta? <a href="#/onboarding">Criar conta →</a>
               </p>
-
-              <div style="text-align:center;margin-top:1.25rem;padding-top:1rem;border-top:1px solid var(--color-gray-100)">
-                <button id="admin-login-btn" style="
-                  display:inline-flex;align-items:center;gap:0.5rem;
-                  background:transparent;border:1.5px solid var(--color-gray-300);
-                  border-radius:var(--radius-full);padding:0.5rem 1.25rem;
-                  font-size:0.8rem;font-weight:600;color:var(--color-gray-600);
-                  cursor:pointer;transition:all 0.2s;
-                ">
-                  <i class="icon-lock"></i> Entrar como Admin
-                </button>
-              </div>
-              <div id="admin-credentials-box" style="display:none;margin-top:0.75rem;padding:0.75rem 1rem;background:var(--color-bg-light);border:1px solid var(--color-gray-200);border-radius:var(--radius-md);font-size:0.78rem;color:var(--color-gray-600);text-align:left">
-                <div style="font-weight:700;margin-bottom:0.4rem;color:var(--color-gray-700)">Credenciais de Admin</div>
-                <div id="admin-creds-display" style="font-family:monospace"></div>
-                <button id="admin-fill-btn" style="
-                  margin-top:0.6rem;width:100%;padding:0.45rem;
-                  background:var(--color-accent-dark);color:#fff;border:none;
-                  border-radius:var(--radius-md);font-size:0.8rem;font-weight:600;cursor:pointer;
-                ">Preencher e entrar</button>
-              </div>
             </div>
           </div>
         </main>
@@ -152,6 +132,14 @@ export default class LoginPage {
   }
 
   bindEvents() {
+    const pagina = this.container;
+    // Vários pedidos recusados ao mesmo tempo: o motivo pode chegar depois do ecrã
+    window.addEventListener("pendente-mudou", function actualizar() {
+      if (!pagina.isConnected) { window.removeEventListener("pendente-mudou", actualizar); return; }
+      const el = pagina.querySelector("#login-motivo");
+      if (el && motivoDaEntrada()) el.textContent = motivoDaEntrada();
+    });
+
     const form = this.container.querySelector("#login-form");
     const submitBtn = this.container.querySelector("#login-submit");
 
@@ -172,20 +160,11 @@ export default class LoginPage {
         const res = await api.post("/auth/login", { email, palavra_passe });
         auth.setAuth(res.data.token, res.data.user);
 
-        // Re-monta a navbar para reflectir o estado de login — SEM reload()
-        const navbarRoot = document.getElementById("navbar-root");
-        if (navbarRoot) {
-          new Navbar({ auth, router }).init(navbarRoot);
-          // Re-dispara scroll para recalcular efeitos visuais da navbar
-          window.dispatchEvent(new Event("scroll"));
-        }
-
         toast.success(
           `Bem-vindo${res.data.user.p_nome ? ", " + res.data.user.p_nome : ""}!`,
         );
 
-        // Navega para admin se for admin, senão para home
-        router.navigate(res.data.user.role === "admin" ? "/admin" : "/");
+        await continuarDepoisDeEntrar();
       } catch (err) {
         const isVerificationBlocked =
           err.status === 403 && /confirm|verific/i.test(err.message || "");
@@ -212,42 +191,6 @@ export default class LoginPage {
         e.preventDefault();
         form.querySelector("#login-password")?.focus();
       }
-    });
-
-    // Hint de admin — clique discreto revela nota
-    this.container.querySelector("#admin-login-hint")?.addEventListener("click", () => {
-      const note = this.container.querySelector("#admin-login-note");
-      if (note) note.style.display = note.style.display === "none" ? "block" : "none";
-    });
-
-    // Botão "Entrar como Admin" — mostra credenciais e preenche
-    const adminBtn  = this.container.querySelector("#admin-login-btn");
-    const adminBox  = this.container.querySelector("#admin-credentials-box");
-    const adminCreds = this.container.querySelector("#admin-creds-display");
-    const adminFill  = this.container.querySelector("#admin-fill-btn");
-
-    const ADMIN_EMAIL = "admin@price360.ao";
-    const ADMIN_PASS  = "Admin@123456";
-
-    adminBtn?.addEventListener("click", () => {
-      const isOpen = adminBox.style.display !== "none";
-      adminBox.style.display = isOpen ? "none" : "block";
-      if (!isOpen && adminCreds) {
-        adminCreds.innerHTML = `
-          <div><span class="icon">${mail}</span> <strong>Email:</strong> ${ADMIN_EMAIL}</div>
-          <div><i class="icon-lock"></i> <strong>Password:</strong> ${ADMIN_PASS}</div>
-        `;
-      }
-    });
-
-    adminFill?.addEventListener("click", async () => {
-      const emailInput = form.querySelector("#login-email");
-      const passInput  = form.querySelector("#login-password");
-      if (emailInput) emailInput.value = ADMIN_EMAIL;
-      if (passInput)  passInput.value  = ADMIN_PASS;
-      adminBox.style.display = "none";
-      // Submete automaticamente
-      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
   }
 }

@@ -11,8 +11,7 @@ export class Footer {
           <p class="footer__about"><strong>Xé Preço</strong> Compara preços de lojas em Angola.</p>
           <nav class="footer__links" aria-label="Rodapé">
             <a href="#/produtos">Produtos</a>
-            <a href="#/lista">Listas</a>
-            <a href="#/alertas">Alertas de preço</a>
+            <a href="#/lista">Guardados</a>
           </nav>
           <p class="footer__credits">© ${new Date().getFullYear()} Anselmo Gomes, Marcílio Domingos, Neil Dias</p>
         </div>

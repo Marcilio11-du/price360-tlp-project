@@ -10,6 +10,7 @@ import { api } from '../api.js';
 import { router } from '../router.js';
 import { requestResend } from '../components/EmailVerificationUI.js';
 import { check } from '../components/icons.js';
+import { escapeHtml } from '../utils.js';
 
 const ICON_OK = `
   <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -64,6 +65,7 @@ export default class EmailVerificationPage {
     }
   }
 
+  /** `title` e `actions` são HTML fixo desta página; `message` pode vir da API. */
   _renderState(card, type, title, message, actions = []) {
     card.innerHTML = `
       <div style="padding:1rem 0">
@@ -71,7 +73,7 @@ export default class EmailVerificationPage {
           ${type === 'ok' ? ICON_OK : ICON_ERR}
         </div>
         <h2 class="email-verify-page__title">${title}</h2>
-        <p class="email-verify-page__msg">${message}</p>
+        <p class="email-verify-page__msg">${escapeHtml(message)}</p>
         ${actions.map(a => `<a href="${a.href}" class="${a.primary ? 'btn btn--primary' : ''}"
             style="${a.primary ? '' : 'display:inline-block;margin-top:.5rem;color:#16a34a;font-weight:700'}">${a.label}</a>`).join(' ')}
       </div>`;
@@ -82,7 +84,7 @@ export default class EmailVerificationPage {
       <div style="padding:1rem 0">
         <div class="email-verify-page__state-icon email-verify-page__state-icon--err">${ICON_ERR}</div>
         <h2 class="email-verify-page__title">Não foi possível confirmar</h2>
-        <p class="email-verify-page__msg">${message}</p>
+        <p class="email-verify-page__msg">${escapeHtml(message)}</p>
         <form id="resend-form" class="auth-form">
           <div class="form-group">
             <label for="resend-email">O teu email</label>

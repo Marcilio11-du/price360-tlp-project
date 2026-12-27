@@ -11,6 +11,7 @@ const TABLE = process.env.DB_REVIEW_TABLE || "Avaliacao_Loja";
 
 /**
  * Lista as avaliações activas de uma loja (mais recentes primeiro).
+ * A rota é pública: não inclui o email de quem avaliou.
  *
  * @param {number} idLoja
  * @returns {Promise<Array>}
@@ -19,8 +20,7 @@ const findByStore = async (idLoja) => {
   const sql = `
     SELECT av.id, av.nota, av.comentario, av.created_at, av.updated_at,
       av.id_utilizador,
-      u.p_nome AS utilizador_nome,
-      u.email  AS utilizador_email
+      u.p_nome AS utilizador_nome
     FROM ${TABLE} av
     INNER JOIN Utilizador u ON u.id = av.id_utilizador AND u.deleted_at IS NULL
     WHERE av.id_loja = ? AND av.deleted_at IS NULL

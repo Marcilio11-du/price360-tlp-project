@@ -1,16 +1,17 @@
 /**
  * @file components/Navbar.js
  * @description Navbar global persistente da aplicação.
- * Logótipo, pesquisa, Produtos e conta. O que é pessoal (listas, favoritos,
- * alertas, perfil) fica no menu da conta; no telemóvel tudo passa para o menu.
+ * Logótipo, pesquisa, Produtos, Guardados (listas, favoritos e alertas) e
+ * conta; no telemóvel as ligações passam para o menu.
  */
 
 import { auth } from "../auth.js";
 import { router } from "../router.js";
 import { api } from "../api.js";
 import { openSearchModal } from "./SearchModal.js";
+import { ROTAS_GUARDADOS } from "./SavedHeader.js";
 import { bell, chevronDown, search, trendDown } from "./icons.js";
-import { escapeHtml, formatPrice } from "../utils.js";
+import { escapeHtml, formatPrice, safeImagePath } from "../utils.js";
 
 export class Navbar {
   /**
@@ -29,16 +30,14 @@ export class Navbar {
     const isAuth = auth.isAuthenticated();
     const nome = escapeHtml(user?.p_nome || "Conta");
     const iniciais = escapeHtml(`${user?.p_nome?.[0] || ""}${user?.u_nome?.[0] || ""}`.toUpperCase() || "X");
-    const avatar = user?.avatar_path
-      ? `<img src="${escapeHtml(user.avatar_path)}" alt="">`
+    const imagem = safeImagePath(user?.avatar_path);
+    const avatar = imagem
+      ? `<img src="${escapeHtml(imagem)}" alt="">`
       : iniciais;
 
     // As mesmas ligações no menu da conta (desktop) e no menu do telemóvel
     const ligacoesConta = !isAuth ? "" : `
       ${auth.isAdmin() ? '<a href="#/admin">Painel de administração</a>' : ""}
-      <a href="#/lista">Listas de compras</a>
-      <a href="#/favoritos">Favoritos</a>
-      <a href="#/alertas">Alertas de preço</a>
       <a href="#/profile">Perfil</a>
       <button type="button" class="js-logout">Terminar sessão</button>`;
 
@@ -55,6 +54,7 @@ export class Navbar {
 
         <nav class="navbar__nav" aria-label="Principal">
           <a href="#/produtos" class="navbar__link">Produtos</a>
+          <a href="#/lista" class="navbar__link js-guardados">Guardados</a>
 
           ${isAuth ? `
           <div class="navbar__notif" id="navbar-notif">
@@ -88,6 +88,7 @@ export class Navbar {
           </button>
           <nav class="navbar__panel navbar__menu" id="mobile-panel" aria-label="Menu" hidden>
             <a href="#/produtos">Produtos</a>
+            <a href="#/lista" class="js-guardados">Guardados</a>
             ${isAuth ? ligacoesConta : '<a href="#/login">Entrar</a><a href="#/onboarding">Criar conta</a>'}
           </nav>
         </div>
@@ -141,7 +142,8 @@ export class Navbar {
     // --- Página actual ---
     const currentPath = router.getCurrentPath();
     container.querySelectorAll("nav a, .navbar__menu a").forEach((link) => {
-      if (link.getAttribute("href") === `#${currentPath}`) link.setAttribute("aria-current", "page");
+      const guardados = link.classList.contains("js-guardados") && ROTAS_GUARDADOS.includes(currentPath);
+      if (guardados || link.getAttribute("href") === `#${currentPath}`) link.setAttribute("aria-current", "page");
     });
 
     container.querySelectorAll(".js-logout").forEach((btn) => {

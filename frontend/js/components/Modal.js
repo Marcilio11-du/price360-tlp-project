@@ -19,6 +19,7 @@
  */
 
 import { x } from './icons.js';
+import { escapeHtml } from '../utils.js';
 
 /** Referência ao contentor DOM (lazy init) */
 let modalRoot = null;
@@ -40,8 +41,9 @@ export const modal = {
    * Abre o modal com as opções fornecidas.
    *
    * @param {Object}   options
-   * @param {string}   [options.title='']           - Título do modal
-   * @param {string}   [options.body='']            - HTML do corpo
+   * @param {string}   [options.title='']           - Título do modal (texto simples)
+   * @param {string}   [options.body='']            - HTML do corpo. NÃO é escapado:
+   *   quem chama escapa tudo o que vier de lojas ou utilizadores
    * @param {Function} [options.onConfirm=null]     - Callback assíncrono do botão confirmar
    * @param {string}   [options.confirmText='Confirmar'] - Texto do botão confirmar
    * @param {string}   [options.cancelText='Cancelar']   - Texto do botão cancelar
@@ -61,16 +63,16 @@ export const modal = {
     // Injecta o HTML sem a classe modal--open (estado "fechado" inicial)
     root.innerHTML = `
       <div class="modal-overlay" id="modal-overlay">
-        <div class="modal ${size ? 'modal--' + size : ''}">
+        <div class="modal ${size ? 'modal--' + size : ''}" role="dialog" aria-modal="true" aria-labelledby="modal-title">
           <div class="modal__header">
-            <h3>${title}</h3>
+            <h3 id="modal-title">${escapeHtml(title)}</h3>
             <button class="modal__close btn btn--icon btn--ghost" id="modal-close" aria-label="Fechar"><span class="icon">${x}</span></button>
           </div>
           <div class="modal__body">${body}</div>
           <div class="modal__footer">
-            <button class="btn btn--cancel-form" id="modal-cancel">${cancelText}</button>
+            <button class="btn btn--cancel-form" id="modal-cancel">${escapeHtml(cancelText)}</button>
             ${onConfirm
-              ? `<button class="btn btn--save" id="modal-confirm">${confirmText}</button>`
+              ? `<button class="btn btn--save" id="modal-confirm">${escapeHtml(confirmText)}</button>`
               : ''}
           </div>
         </div>
@@ -82,6 +84,9 @@ export const modal = {
     overlay.getBoundingClientRect(); // flush layout
     overlay.classList.add('modal--open');
 
+    this._focoAnterior = document.activeElement;
+    (root.querySelector('[autofocus]') || root.querySelector('#modal-close')).focus({ preventScroll: true });
+
     // Fechar ao clicar no X ou no botão cancelar
     root.querySelector('#modal-close')?.addEventListener('click',  () => this.close());
     root.querySelector('#modal-cancel')?.addEventListener('click', () => this.close());
@@ -91,20 +96,28 @@ export const modal = {
       if (e.target === e.currentTarget) this.close();
     });
 
-    // Tecla Escape fecha o modal
+    // Escape fecha; Enter num campo de texto confirma, como num formulário
+    if (this._onKeyDown) document.removeEventListener('keydown', this._onKeyDown);
     this._onKeyDown = (e) => {
       if (e.key === 'Escape') this.close();
+      if (e.key === 'Enter' && e.target.matches?.('.modal input')) {
+        e.preventDefault();
+        root.querySelector('#modal-confirm')?.click();
+      }
     };
     document.addEventListener('keydown', this._onKeyDown);
 
     // Botão de confirmação assíncrono
     if (onConfirm) {
-      root.querySelector('#modal-confirm')?.addEventListener('click', async () => {
-        this.setLoading(true);
+      const btn = root.querySelector('#modal-confirm');
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        btn.textContent = 'A guardar...';
         try {
           await onConfirm();
         } finally {
-          this.setLoading(false);
+          btn.disabled = false;
+          btn.textContent = confirmText;
         }
       });
     }
@@ -130,20 +143,8 @@ export const modal = {
     overlay.classList.remove('modal--open');
     overlay.classList.add('modal--closing');
 
-    // Limpa o DOM após a animação terminar
-    setTimeout(() => {
-      if (root) root.innerHTML = '';
-    }, CLOSE_DURATION);
+    // Só remove este modal: entretanto pode ter sido aberto outro
+    setTimeout(() => overlay.remove(), CLOSE_DURATION);
+    if (this._focoAnterior?.isConnected) this._focoAnterior.focus({ preventScroll: true });
   },
-
-  /**
-   * Activa ou desactiva o estado de loading no botão confirmar.
-   * @param {boolean} loading
-   */
-  setLoading(loading) {
-    const btn = document.getElementById('modal-confirm');
-    if (!btn) return;
-    btn.disabled    = loading;
-    btn.textContent = loading ? 'A guardar...' : 'Guardar alterações';
-  }
 };

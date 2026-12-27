@@ -61,16 +61,9 @@ const addFavorite = async (req, res) => {
       return sendError(res, 404, "Produto não encontrado.");
     }
 
-    // Preço mínimo actual no momento do favourito (pode ser null se
-    // o produto ainda não tiver ofertas activas).
-    let precoNoMomento = null;
-    const [rows] = await (
-      require("../config/db")
-    ).execute(
-      "SELECT MIN(preco) AS preco_min FROM Produto_Loja WHERE id_produto = ? AND deleted_at IS NULL",
-      [idProduto],
-    );
-    precoNoMomento = rows[0]?.preco_min != null ? Number(rows[0].preco_min) : null;
+    // Ponto de partida das descidas de preço. Esgotado em todas as lojas fica
+    // null: um preço que ninguém podia pagar não serve de comparação.
+    const precoNoMomento = await favoriteModel.currentMinPrice(idProduto);
 
     const resultado = await favoriteModel.addFavorite({
       id_utilizador: req.user.id,

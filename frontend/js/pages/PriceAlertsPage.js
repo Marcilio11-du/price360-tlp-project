@@ -1,99 +1,99 @@
-import { api } from '../api.js'; import { toast } from '../components/Toast.js'; import { escapeHtml, formatPrice } from '../utils.js'; import { router } from '../router.js';
+/**
+ * @file pages/PriceAlertsPage.js
+ * @description Separador Alertas dos Guardados (#/alertas, requer auth).
+ */
+
+import { api } from '../api.js';
+import { estadoHtml, mostrarErro } from '../components/CatalogStates.js';
+import { check } from '../components/icons.js';
+import { Loader } from '../components/Loader.js';
+import { savedHeaderHtml } from '../components/SavedHeader.js';
+import { toast } from '../components/Toast.js';
+import { escapeHtml, formatPrice } from '../utils.js';
+
 export default class PriceAlertsPage {
   constructor(container) { this.container = container; }
 
   async render() {
-    let alerts = [];
-    let loadError = false;
-    try {
-      alerts = (await api.get('/price-alerts')).data || [];
-    } catch { loadError = true; }
-
-    const ativos = alerts.filter(a => !a.atingido).length;
-
     this.container.innerHTML = `
       <main class="page-wrapper container">
-        <div class="alerts-page">
-          <div class="alerts-page__header">
-            <div>
-              <h1 class="alerts-page__title">Alertas de preço</h1>
-              <p class="alerts-page__subtitle">Avisamos-te quando os produtos baixarem de preço.</p>
-            </div>
-            ${alerts.length ? `<span class="alerts-page__count">${ativos} activo${ativos === 1 ? '' : 's'} de ${alerts.length}</span>` : ''}
-          </div>
-
-          ${loadError
-            ? '<p>Não foi possível carregar os alertas.</p>'
-            : alerts.length
-              ? `<div class="alerts-list">
-                  ${alerts.map(a => this.renderAlert(a)).join('')}
-                </div>`
-              : this.renderEmpty()}
-        </div>
-      </main>
-    `;
-
-    this.container.querySelectorAll('.alert-card__remove').forEach(b => {
-      b.addEventListener('click', async () => {
-        b.disabled = true;
-        try {
-          await api.delete(`/price-alerts/${b.dataset.id}`);
-          toast.success('Alerta removido.');
-          this.render();
-        } catch {
-          toast.error('Não foi possível remover o alerta.');
-          b.disabled = false;
-        }
-      });
-    });
-
-    this.container.querySelector('#alerts-explore-btn')
-      ?.addEventListener('click', () => router.navigate('/produtos'));
+        ${savedHeaderHtml('/alertas')}
+        <div id="alerts-content">${Loader.render()}</div>
+      </main>`;
+    await this.carregar();
   }
 
-  renderAlert(a) {
-    // Progresso até à meta (quando há preço actual conhecido)
-    let progressHtml = '';
-    if (a.preco_atual != null && a.preco_alvo > 0) {
-      const pct = Math.max(4, Math.min(100, Math.round((a.preco_alvo / a.preco_atual) * 100)));
-      progressHtml = `
-        <div class="alert-card__progress" aria-hidden="true">
-          <div class="alert-card__progress-bar" style="width:${a.atingido ? 100 : pct}%"></div>
-        </div>`;
+  async carregar() {
+    const content = this.container.querySelector('#alerts-content');
+    let alertas;
+    try {
+      alertas = (await api.get('/price-alerts')).data || [];
+    } catch (err) {
+      if (err.status === 401) return; // app.js leva ao login
+      mostrarErro(content, 'Não foi possível carregar os alertas.', () => this.carregar());
+      return;
     }
 
+    if (!alertas.length) {
+      content.innerHTML = estadoHtml('Ainda não tens alertas',
+        'Abre um produto e diz a que preço queres ser avisado.',
+        '<a class="btn btn--primary" href="#/produtos">Ver produtos</a>');
+      return;
+    }
+
+    content.innerHTML = `
+      <p class="saved-count">${alertas.length} alerta${alertas.length === 1 ? '' : 's'}. Avisamos-te por email e no sino quando o preço chegar ao teu alvo.</p>
+      <div class="alerts-list">${alertas.map((a) => this.alertaHtml(a)).join('')}</div>`;
+
+    content.querySelectorAll('.alert-card__remove').forEach((btn) => {
+      btn.addEventListener('click', () => this.remover(alertas.find((a) => a.id === Number(btn.dataset.id)), btn));
+    });
+  }
+
+  async remover(alerta, btn) {
+    btn.disabled = true;
+    try {
+      await api.delete(`/price-alerts/${alerta.id}`);
+      toast.success('Alerta removido.', { texto: 'Anular', aoClicar: () => this.repor(alerta) });
+      await this.carregar();
+    } catch (err) {
+      btn.disabled = false;
+      if (err.status !== 401) toast.error('Não foi possível remover o alerta.');
+    }
+  }
+
+  async repor({ id_produto, preco_alvo }) {
+    try {
+      await api.post('/price-alerts', { id_produto, preco_alvo: Number(preco_alvo) });
+      if (this.container.isConnected) await this.carregar();
+    } catch {
+      toast.error('Não foi possível repor o alerta.');
+    }
+  }
+
+  alertaHtml(a) {
+    // Progresso até à meta, quando há preço actual
+    const pct = a.preco_atual > 0
+      ? Math.max(4, Math.min(100, Math.round((a.preco_alvo / a.preco_atual) * 100)))
+      : null;
     return `
       <article class="alert-card">
         <div class="alert-card__info">
           <a class="alert-card__name" href="#/produto?id=${Number(a.id_produto)}">${escapeHtml(a.produto_nome)}</a>
           <div class="alert-card__meta">
             <span>Alvo: <strong>${formatPrice(a.preco_alvo)}</strong></span>
-            <span>Actual: ${a.preco_atual == null ? '—' : formatPrice(a.preco_atual)}</span>
+            <span>${a.preco_atual == null ? 'Esgotado de momento' : `Actual: ${formatPrice(a.preco_atual)}`}</span>
           </div>
-          ${progressHtml}
+          ${pct == null ? '' : `
+          <div class="alert-card__progress" aria-hidden="true">
+            <div class="alert-card__progress-bar" style="width:${pct}%"></div>
+          </div>`}
         </div>
         <span class="alert-badge ${a.atingido ? 'alert-badge--hit' : 'alert-badge--wait'}">
-          ${a.atingido
-            ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg> Atingido'
-            : 'Em espera'}
+          ${a.atingido ? `<span class="icon">${check}</span> Atingido` : 'Em espera'}
         </span>
-        <button class="alert-card__remove" data-id="${a.id}">Remover</button>
-      </article>
-    `;
-  }
-
-  renderEmpty() {
-    return `
-      <div class="alerts-empty">
-        <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
-          <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
-          <line x1="3" y1="3" x2="21" y2="21" opacity="0.35"/>
-        </svg>
-        <h2>Ainda não tens alertas</h2>
-        <p>Abre um produto e define o preço alvo — avisamos-te por email quando alguma loja baixar.</p>
-        <button type="button" class="btn btn--primary" id="alerts-explore-btn">Explorar produtos</button>
-      </div>
-    `;
+        <button type="button" class="alert-card__remove" data-id="${Number(a.id)}"
+                aria-label="Remover alerta de ${escapeHtml(a.produto_nome)}">Remover</button>
+      </article>`;
   }
 }

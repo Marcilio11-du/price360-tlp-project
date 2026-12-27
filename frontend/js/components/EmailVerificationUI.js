@@ -8,6 +8,7 @@
 
 import { api } from '../api.js';
 import { toast } from './Toast.js';
+import { escapeHtml } from '../utils.js';
 
 const MAIL_ICON = `
   <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -44,7 +45,7 @@ export const renderCheckEmailPanel = (container, opts = {}) => {
       <h2 class="auth-card__title">Confirma o teu <span>email</span></h2>
       <p class="check-email-panel__text">
         Enviámos um link de confirmação para
-        ${email ? `<strong>${email}</strong>.` : 'o teu email.'}
+        ${email ? `<strong>${escapeHtml(email)}</strong>.` : 'o teu email.'}
         Abre-o e clica em <strong>“Confirmar o meu email”</strong> para activar a conta.
       </p>
       <p class="check-email-panel__hint">O link expira em 24 horas. Não recebeste nada? Verifica a caixa de spam ou reenvia.</p>

@@ -30,7 +30,6 @@ frontend/
         ├── HomePage.js
         ├── ProductsPage.js
         ├── LoginPage.js
-        ├── RegisterPage.js
         ├── ShoppingListPage.js
         └── AdminDashboardPage.js
 ```

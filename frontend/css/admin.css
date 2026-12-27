@@ -1020,4 +1020,4 @@
   color: var(--color-accent);
 }
 
-.stars-icon .icon { width: 1em; height: 1em; }
+.stars-icon svg { width: 1em; height: 1em; }
