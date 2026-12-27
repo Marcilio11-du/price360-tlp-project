@@ -7,18 +7,34 @@
 const { getActiveScrapers, instantiateScraper } = require('../base/ScraperConfig');
 const DatabaseUpsert = require('./DatabaseUpsert');
 const logger = require('./Logger');
+const { LojaBloqueadaError } = require('../base/erros');
+
+/** Falhas seguidas a partir das quais se desiste da loja nesta execução. */
+const MAX_FALHAS_SEGUIDAS = 3;
+/** Pausa entre pesquisas à mesma loja. */
+const PAUSA_ENTRE_TERMOS_MS = 1000;
+
+/** Estatísticas vazias: o painel lê estes campos mesmo quando a loja falha. */
+const semUpserts = () => ({
+  total: 0, inserts: 0, updates: 0, skips: 0, errors: 0, variantes: 0, esgotados: 0, results: [], duration: 0,
+});
 
 class ScraperPipeline {
   constructor(options = {}) {
     this.parallelLimit = options.parallelLimit || 2; // Max 2 scrapers simultâneos
     this.batchSize = options.batchSize || 50;
     this.maxProductsPerScraper = options.maxProductsPerScraper || 1000;
+    this.pausaEntreTermos = options.pausaEntreTermos ?? PAUSA_ENTRE_TERMOS_MS;
+    // Substituíveis nos testes
+    this.obterLojas = options.obterLojas || getActiveScrapers;
+    this.criarScraper = options.criarScraper || instantiateScraper;
   }
 
   /**
    * Executa o pipeline completo de scrapers.
    * @param {Array<string>} termosBusca - Termos para buscar (ex: ['Laptop', 'iPhone', 'iPad'])
-   * @returns {Promise<object>} Estatísticas gerais
+   * @returns {Promise<object>} Estatísticas gerais. Em `scrapers[codigo].estado`:
+   *   `concluida` (a loja respondeu), `bloqueada` (401/403/challenge) ou `falhou`.
    */
   async execute(termosBusca = []) {
     const startTime = new Date();
@@ -37,10 +53,12 @@ class ScraperPipeline {
     try {
       logger.info('[START] Iniciando pipeline de scrapers', {
         termos_busca: termosBusca,
-        lojas_ativas: getActiveScrapers().length
+        lojas_ativas: this.obterLojas().length
       });
 
-      const activeScrapers = getActiveScrapers();
+      const activeScrapers = this.obterLojas();
+      // Produtos podem ter sido criados, juntos ou apagados desde a última vez.
+      DatabaseUpsert.clearCache();
 
       if (activeScrapers.length === 0) {
         logger.warn('Nenhum scraper ativo disponível');
@@ -57,20 +75,22 @@ class ScraperPipeline {
 
       // Processar resultados
       for (const config of activeScrapers) {
-        const resultado = resultados[config.codigo];
-        
-        if (resultado?.success) {
-          stats.processed++;
-          const upsertStats = resultado.upsertStats;
-          stats.totalInserts += upsertStats.inserts;
-          stats.totalUpdates += upsertStats.updates;
-          stats.totalErrors += upsertStats.errors;
-          stats.scrapers[config.codigo] = resultado;
+        const resultado = resultados[config.codigo]
+          || { success: false, estado: 'falhou', scraper: config.codigo, error: 'Erro desconhecido', produtosColetados: 0, upsertStats: semUpserts() };
+        stats.scrapers[config.codigo] = resultado;
 
+        // Uma loja bloqueada a meio pode já ter ofertas gravadas.
+        const { upsertStats } = resultado;
+        stats.totalInserts += upsertStats.inserts;
+        stats.totalUpdates += upsertStats.updates;
+        stats.totalErrors += upsertStats.errors;
+
+        if (resultado.success) {
+          stats.processed++;
           logger.logScraperSuccess(config.nome, upsertStats);
         } else {
           stats.failed++;
-          logger.logScraperError(config.nome, resultado?.error || new Error('Erro desconhecido'));
+          logger.logScraperError(config.nome, new Error(resultado.error), { estado: resultado.estado });
         }
       }
 
@@ -127,89 +147,86 @@ class ScraperPipeline {
 
   /**
    * Executa um scraper individual com todos os termos de busca.
+   * Nunca lança: a falha de uma loja não pode afectar as outras. As ofertas que
+   * não foram vistas ficam na BD exactamente como estavam.
    * @param {object} config - Config do scraper
    * @param {Array} termosBusca - Termos para buscar
    * @returns {Promise<object>} Resultado da execução
    */
   async executeSingleScraper(config, termosBusca) {
+    const resultado = {
+      success: false,
+      estado: 'falhou',
+      scraper: config.codigo,
+      produtosColetados: 0,
+      errosExtracao: 0,
+      termosFalhados: [],
+      upsertStats: semUpserts(),
+    };
+
     try {
-      const scraper = instantiateScraper(config.codigo);
+      const scraper = this.criarScraper(config.codigo);
       if (!scraper) {
         throw new Error(`Não foi possível instanciar scraper para ${config.codigo}`);
       }
 
-      logger.info(`Iniciando ${config.nome}`, { 
-        termos: termosBusca.length,
-        lojas_restantes: getActiveScrapers().length
-      });
+      logger.info(`Iniciando ${config.nome}`, { termos: termosBusca.length });
 
-      const produtosColetados = [];
-      let errosCount = 0;
+      const unicos = new Map();
       const termosSemResultados = [];
-      const MAX_TERMOS_VAZIOS_SEGUIDOS = 4;
+      let falhasSeguidas = 0;
+      let termosComResposta = 0;
+      let interrompida = null;
 
       // Buscar cada termo
-      for (const termo of termosBusca) {
+      for (const [i, termo] of termosBusca.entries()) {
+        if (i > 0) await this.delay(this.pausaEntreTermos);
         try {
           const produtos = await scraper.searchProduct(termo);
+          termosComResposta++;
+          falhasSeguidas = 0;
+          if (produtos.length === 0) termosSemResultados.push(termo);
 
-          if (Array.isArray(produtos)) {
-            if (produtos.length === 0) {
-              termosSemResultados.push(termo);
-              // Circuit breaker: se os primeiros termos não devolvem nada
-              // (ex.: site bloqueado por Cloudflare), abortar tentativas restantes.
-              if (
-                produtosColetados.length === 0 &&
-                termosSemResultados.length >= MAX_TERMOS_VAZIOS_SEGUIDOS
-              ) {
-                logger.warn(
-                  `${config.nome}: ${termosSemResultados.length} termos seguidos sem resultados — a saltar termos restantes (loja provavelmente bloqueada ou sem catálogo compatível).`,
-                  { termos_testados: termosSemResultados }
-                );
-                break;
-              }
-            }
-            produtosColetados.push(...produtos.slice(0, this.maxProductsPerScraper));
+          // Deduplicar: o mesmo artigo sai em vários termos
+          for (const p of produtos.slice(0, this.maxProductsPerScraper)) {
+            const chave = p.url || p.idExterno || (p.name || '').toLowerCase();
+            if (!unicos.has(chave)) unicos.set(chave, p);
           }
-
-          // Pequena pausa entre buscas
-          await this.delay(500);
         } catch (error) {
-          errosCount++;
+          resultado.errosExtracao++;
+          resultado.termosFalhados.push(termo);
+          resultado.error = error.message;
           logger.warn(`Erro ao buscar "${termo}" em ${config.nome}`, { erro: error.message });
+
+          if (error instanceof LojaBloqueadaError) {
+            interrompida = 'bloqueada';
+            break;
+          }
+          if (++falhasSeguidas >= MAX_FALHAS_SEGUIDAS) {
+            interrompida = 'falhou';
+            break;
+          }
         }
       }
 
-      // Deduplicar produtos repetidos (mesmo produto sai em vários termos)
-      const unicos = new Map();
-      for (const p of produtosColetados) {
-        const chave = `${p.storeCode || ''}::${(p.name || '').toLowerCase()}`;
-        if (!unicos.has(chave)) unicos.set(chave, p);
-      }
+      // Um termo isolado que falha não invalida a loja; fica em termosFalhados.
+      resultado.estado = interrompida || (termosComResposta > 0 ? 'concluida' : 'falhou');
+      resultado.success = resultado.estado === 'concluida';
       const finais = [...unicos.values()];
+      resultado.produtosColetados = finais.length;
 
-      logger.info(`${config.nome}: extração concluída`, {
-        termos_com_resultados: termosBusca.length - termosSemResultados.length,
+      logger.info(`${config.nome}: extração ${resultado.estado}`, {
+        termos_com_resposta: termosComResposta,
         termos_vazios: termosSemResultados,
+        termos_falhados: resultado.termosFalhados,
         produtos_unicos: finais.length,
       });
 
-      // Fazer upsert em batch
-      const upsertStats = await DatabaseUpsert.upsertBatch(finais);
-
-      return {
-        success: true,
-        scraper: config.codigo,
-        produtosColetados: finais.length,
-        errosExtracao: errosCount,
-        upsertStats
-      };
+      // O que foi recolhido antes de uma falha é real e pode ser gravado.
+      if (finais.length > 0) resultado.upsertStats = await DatabaseUpsert.upsertBatch(finais);
+      return resultado;
     } catch (error) {
-      return {
-        success: false,
-        scraper: config.codigo,
-        error: error.message
-      };
+      return { ...resultado, success: false, estado: 'falhou', error: error.message };
     }
   }
 
@@ -220,8 +237,11 @@ class ScraperPipeline {
   getDefaultSearchTerms() {
     return [
       'Laptop',
+      'Portátil',
       'iPhone',
       'Samsung Galaxy',
+      'Galaxy',
+      'Smart TV',
       'iPad',
       'Tablet',
       'Monitor',
@@ -257,8 +277,8 @@ class ScraperPipeline {
   }
 
   /**
-   * Executa limpeza de dados antigos.
-   * @param {number} diasAntigos - Remover dados com mais de X dias
+   * Esconde (soft delete) ofertas antigas.
+   * @param {number} diasAntigos - Esconder ofertas não vistas há mais de X dias
    * @returns {Promise<object>} Resultado da limpeza
    */
   async cleanOldData(diasAntigos = 30) {
@@ -267,7 +287,7 @@ class ScraperPipeline {
     
     if (result.success) {
       logger.info('Limpeza concluída', { 
-        registros_removidos: result.affectedRows,
+        registros_escondidos: result.affectedRows,
         dias_retidos: diasAntigos
       });
     } else {

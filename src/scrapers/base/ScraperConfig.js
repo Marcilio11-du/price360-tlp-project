@@ -1,6 +1,6 @@
 /**
  * @file ScraperConfig.js
- * @description Configuração centralizadade todas as lojas e seus scrapers.
+ * @description Configuração centralizada de todas as lojas e seus scrapers.
  * Permite fácil adição de novos scrapers e configuração de parâmetros.
  */
 
@@ -20,9 +20,9 @@
 
 const NcrScraper = require('../stores/NcrScraper');
 const BuitandaScraper = require('../stores/BuitandaScraper');
-const MultiTekScraper = require('../stores/MultiTekScraper');
-const ItecScraper = require('../stores/ItecScraper');
 
+// Só entram aqui lojas que respondem. A MultiTek saiu (403, challenge Cloudflare)
+// e a iTec está fora até o scraper ser reescrito (a loja usa CS-Cart, não WooCommerce).
 const SCRAPER_CONFIG = {
   ncr: {
     nome: 'NCR Angola',
@@ -51,36 +51,6 @@ const SCRAPER_CONFIG = {
     intervaloExecucao: 'daily',
     horaExecucao: '03:15',
     descricao: 'Plataforma de e-commerce com foco em eletrônicos',
-    ativo_desde: '2024-01-01'
-  },
-
-  multitek: {
-    nome: 'MultiTek',
-    codigo: 'multitek',
-    url: 'https://www.multitek.ao',
-    scraperClass: MultiTekScraper,
-    ativo: true,
-    categoria_principal: 'Tecnologia',
-    categorias: ['Laptops', 'Telemóveis', 'Informática'],
-    prioridade: 3,
-    intervaloExecucao: 'daily',
-    horaExecucao: '03:30',
-    descricao: 'Distribuidor de tecnologia em Angola',
-    ativo_desde: '2024-01-01'
-  },
-
-  itec: {
-    nome: 'iTec',
-    codigo: 'itec',
-    url: 'https://www.itec.co.ao',
-    scraperClass: ItecScraper,
-    ativo: true,
-    categoria_principal: 'Tecnologia',
-    categorias: ['Laptops', 'Telemóveis', 'Tablets', 'Acessórios', 'Informática'],
-    prioridade: 4,
-    intervaloExecucao: 'daily',
-    horaExecucao: '03:45',
-    descricao: 'Loja de tecnologia em Angola',
     ativo_desde: '2024-01-01'
   }
 };

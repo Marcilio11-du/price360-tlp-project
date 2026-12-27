@@ -257,11 +257,19 @@ const findActiveByProductAndStore = async (
  * @returns {Promise<number>} ID do registo criado.
  */
 const create = async (payload) => {
+  // Uma linha com soft delete continua a ocupar UNIQUE (id_produto, id_loja):
+  // nesse caso é reactivada. O controlador já recusou os duplicados activos.
   const sql = `
     INSERT INTO ${STORE_PRODUCT_TABLE}
       (id_produto, id_loja, quantidade, preco)
     VALUES
       (?, ?, ?, ?)
+    ON DUPLICATE KEY UPDATE
+      id = LAST_INSERT_ID(id),
+      quantidade = IF(deleted_at IS NULL, quantidade, VALUES(quantidade)),
+      preco = IF(deleted_at IS NULL, preco, VALUES(preco)),
+      restored_at = IF(deleted_at IS NULL, restored_at, NOW()),
+      deleted_at = NULL
   `;
 
   const [result] = await db.execute(sql, [

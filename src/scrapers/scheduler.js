@@ -81,7 +81,8 @@ class ScraperScheduler {
       logger.info('[RUN] A iniciar execucao do pipeline...');
 
       const stats = await this.pipeline.execute([
-        'Laptop', 'iPhone', 'Samsung Galaxy', 'iPad', 'Monitor',
+        // A NCR escreve "Galaxy" sem "Samsung" e "Portátil" em vez de "Laptop".
+        'Laptop', 'Portátil', 'iPhone', 'Samsung Galaxy', 'Galaxy', 'Smart TV', 'iPad', 'Monitor',
         'Teclado', 'Mouse', 'Headset', 'Tablet', 'Smartwatch',
         'Arroz', 'Leite', 'Óleo', 'Coca-Cola', 'Água Mineral'
       ]);
@@ -147,6 +148,7 @@ class ScraperScheduler {
 RESUMO DA EXECUÇÃO:
   [OK] Lojas Processadas: ${stats.processed}
   [ERROR] Lojas com Erro: ${stats.failed}
+${Object.values(stats.scrapers).map((s) => `  ${s.scraper}: ${s.estado}${s.error ? ` (${s.error})` : ''}`).join('\n')}
   
 Dados Actualizados:
   Produtos Inseridos: ${stats.totalInserts}

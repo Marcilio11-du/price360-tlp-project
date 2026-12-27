@@ -6,8 +6,7 @@
  * pelo pipeline de scraping, com os seus sites oficiais.
  *
  * NÃO insere produtos nem preços — esses dados são obtidos exclusivamente
- * pelos scrapers (NCR via API VTEX, Buitanda via API REST, MultiTek e iTec
- * via WooCommerce/HTML).
+ * pelos scrapers (NCR via API VTEX, Buitanda via API REST).
  *
  * Uso: node src/sql/seed-database.js
  */
@@ -19,8 +18,6 @@ const db = require('../config/db');
 const LOJAS_REAIS = [
   { codigo: 'ncr',      nome: 'NCR Angola', url: 'https://www.ncrangola.com' },
   { codigo: 'buitanda', nome: 'Buitanda',   url: 'https://www.buitanda.com' },
-  { codigo: 'multitek', nome: 'MultiTek',   url: 'https://www.multitek.ao' },
-  { codigo: 'itec',     nome: 'iTec',       url: 'https://www.itec.co.ao' },
 ];
 
 const seedDatabase = async () => {
