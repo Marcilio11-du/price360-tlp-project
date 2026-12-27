@@ -32,42 +32,78 @@ const ensureColumnExists = async (connection, tableName, columnDefinition) => {
   }
 };
 
+/** Índices UNIQUE que cobrem exactamente estas colunas, por qualquer ordem. */
+const findUniqueIndexes = async (connection, tableName, columns) => {
+  const [rows] = await connection.query(
+    `SELECT INDEX_NAME AS nome, COLUMN_NAME AS coluna, SUB_PART AS prefixo
+       FROM information_schema.STATISTICS
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND NON_UNIQUE = 0`,
+    [tableName],
+  );
+  const indices = new Map();
+  for (const { nome, coluna, prefixo } of rows) {
+    if (!indices.has(nome)) indices.set(nome, []);
+    // Um índice só sobre parte do texto não garante a mesma unicidade
+    indices.get(nome).push(prefixo ? `${coluna}(${prefixo})` : String(coluna).toLowerCase());
+  }
+  const pretendidas = columns.map((c) => c.toLowerCase()).sort().join(",");
+  return [...indices]
+    .filter(([, colunas]) => [...colunas].sort().join(",") === pretendidas)
+    .map(([nome]) => nome);
+};
+
 /**
- * Adiciona uma constraint UNIQUE a uma coluna de forma idempotente.
- * Três cenários são tratados graciosamente:
- *  - `ER_DUP_KEYNAME`: a constraint UNIQUE já existe — ignora silenciosamente.
- *  - `ER_DUP_ENTRY`: existem dados duplicados na coluna, pelo que não é
- *    possível adicionar o índice — emite um aviso e continua sem falhar.
- *  - `ER_TOO_MANY_KEYS`: MySQL atingiu o limite de 64 índices por tabela — ignora.
+ * Garante uma constraint UNIQUE sobre uma ou mais colunas.
+ * Sem nome explícito, o MySQL aceita criar o mesmo índice outra vez ("codigo_2",
+ * "codigo_3"...) até ao limite de 64. Por isso consulta primeiro o
+ * information_schema e só cria se faltar.
+ *  - Índices repetidos de arranques antigos: não são apagados; o log avisa e
+ *    mostra o comando para os remover.
+ *  - `ER_DUP_ENTRY`: há dados duplicados — emite um aviso e continua sem falhar.
+ *  - `ER_TOO_MANY_KEYS`: a tabela já tem 64 índices — avisa e continua.
  * Qualquer outro erro é propagado.
  * @param {import('mysql2/promise').PoolConnection} connection        - Ligação ativa com transação.
  * @param {string} tableName                 - Nome da tabela a alterar.
- * @param {string} columnName                - Nome da coluna a tornar única.
+ * @param {string|string[]} columnNames      - Coluna ou colunas a tornar únicas.
  * @param {string} duplicateWarningMessage   - Mensagem a registar caso existam duplicados.
  */
 const ensureUniqueConstraint = async (
   connection,
   tableName,
-  columnName,
+  columnNames,
   duplicateWarningMessage,
 ) => {
+  const columns = [].concat(columnNames);
+  const existentes = await findUniqueIndexes(connection, tableName, columns);
+
+  if (existentes.length > 1) {
+    // Fica o índice com nome próprio (uq_...) ou, na falta dele, o original,
+    // que é o de nome mais curto.
+    const [manter, ...repetidos] = existentes.sort((a, b) =>
+      b.startsWith("uq_") - a.startsWith("uq_") || a.length - b.length || a.localeCompare(b));
+    console.warn(
+      `A tabela ${tableName} tem ${repetidos.length} índice(s) UNIQUE repetido(s) em (${columns.join(", ")}); basta "${manter}". ` +
+        `Para os remover: ALTER TABLE \`${tableName}\` ${repetidos.map((nome) => `DROP INDEX \`${nome}\``).join(", ")};`,
+    );
+  }
+  if (existentes.length > 0) return;
+
   try {
     await connection.query(
-      `ALTER TABLE ${tableName} ADD UNIQUE (${columnName})`,
+      `ALTER TABLE ${tableName} ADD UNIQUE (${columns.join(", ")})`,
     );
   } catch (error) {
     if (error.code === "ER_DUP_ENTRY") {
-      // Não é possível adicionar UNIQUE: existem valores duplicados na coluna
+      // Não é possível adicionar UNIQUE: existem valores duplicados
       console.warn(duplicateWarningMessage);
       return;
     }
-
-    // ER_DUP_KEYNAME: constraint UNIQUE já existe — ignora para tornar idempotente
-    // ER_TOO_MANY_KEYS: MySQL atingiu limite de 64 índices — ignora
-    if (error.code === "ER_DUP_KEYNAME" || error.code === "ER_TOO_MANY_KEYS") {
+    if (error.code === "ER_TOO_MANY_KEYS") {
+      console.warn(
+        `Não foi possível adicionar UNIQUE em ${tableName}(${columns.join(", ")}): limite de 64 índices atingido.`,
+      );
       return;
     }
-
     throw error;
   }
 };
@@ -474,23 +510,12 @@ const initializeDatabaseSchema = async () => {
       }
     }
 
-    try {
-      await connection.query(
-        "ALTER TABLE Produto_Loja ADD UNIQUE (id_produto, id_loja)",
-      );
-    } catch (error) {
-      if (error.code === "ER_DUP_ENTRY") {
-        console.warn(
-          "Não foi possível adicionar UNIQUE em Produto_Loja(id_produto, id_loja) devido a dados duplicados existentes.",
-        );
-      } else if (error.code === "ER_TOO_MANY_KEYS") {
-        console.warn(
-          "Não foi possível adicionar UNIQUE em Produto_Loja(id_produto, id_loja) — limite de 64 índices atingido.",
-        );
-      } else if (error.code !== "ER_DUP_KEYNAME") {
-        throw error;
-      }
-    }
+    await ensureUniqueConstraint(
+      connection,
+      "Produto_Loja",
+      ["id_produto", "id_loja"],
+      "Não foi possível adicionar UNIQUE em Produto_Loja(id_produto, id_loja) devido a dados duplicados existentes.",
+    );
 
     await ensureColumnExists(
       connection,
@@ -613,21 +638,6 @@ const initializeDatabaseSchema = async () => {
 
     await connection.commit();
     
-  // Garantir índice único em Loja.codigo (evita lojas duplicadas em cada arranque)
-  try {
-    await connection.query("ALTER TABLE Loja ADD UNIQUE INDEX uq_loja_codigo (codigo)");
-  } catch (error) {
-    if (!["ER_DUP_KEYNAME", "ER_DUP_ENTRY"].includes(error.code)) {
-      // Se falhar por entradas duplicadas, deduplicar (mantém menor id) e tentar de novo
-      if (error.code === "ER_DUP_ENTRY") {
-        try {
-          await db.query("DELETE l1 FROM Loja l1 JOIN Loja l2 ON l1.codigo = l2.codigo AND l1.id > l2.id");
-          await db.query("ALTER TABLE Loja ADD UNIQUE INDEX uq_loja_codigo (codigo)");
-        } catch (_) { /* ambiente já tratado */ }
-      }
-    }
-  }
-
   // Garantir lojas de scraping com codigo — derivadas do ScraperConfig (fonte única)
   // Migração idempotente: em BDs antigas nif/email eram NOT NULL, o que impedia
   // o seed das lojas de scraping (INSERT falhava em silêncio) e, por arrasto,

@@ -521,7 +521,7 @@ export default class HomePage {
     try {
       const res  = await api.get(`/products/${idProduto}/compare`);
       const data = res.data || {};
-      const ofertas = (data.ofertas || []).slice(0, 3);
+      const ofertas = (data.ofertas || []).filter(o => o.disponivel).slice(0, 3);
       const stats   = data.estatisticas;
       if (!ofertas.length || !stats) { box.remove(); return; }
 

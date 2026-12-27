@@ -40,6 +40,22 @@ const authenticate = (req, res, next) => {
 };
 
 /**
+ * Autenticação opcional para rotas públicas que personalizam a resposta.
+ * Com um token válido injeta req.user; sem token, ou com um inválido ou
+ * expirado, o pedido segue como anónimo. Nunca responde 401.
+ */
+const authenticateOptional = (req, _res, next) => {
+  const authHeader = req.headers['authorization'];
+  if (authHeader?.startsWith('Bearer ')) {
+    try {
+      const decoded = verifyToken(authHeader.slice(7));
+      req.user = { id: decoded.id, email: decoded.email, role: decoded.role };
+    } catch { /* anónimo */ }
+  }
+  return next();
+};
+
+/**
  * Middleware de autorização por role.
  * Deve ser utilizado APÓS o middleware `authenticate`.
  * Retorna 403 se o utilizador autenticado não possuir um dos roles permitidos.
@@ -87,4 +103,4 @@ const selfOrAdmin = (param) => (req, res, next) => {
   return next();
 };
 
-module.exports = { authenticate, authorize, isAdmin, selfOrAdmin };
+module.exports = { authenticate, authenticateOptional, authorize, isAdmin, selfOrAdmin };

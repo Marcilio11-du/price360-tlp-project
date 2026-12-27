@@ -268,6 +268,7 @@ const create = async (payload) => {
       id = LAST_INSERT_ID(id),
       quantidade = IF(deleted_at IS NULL, quantidade, VALUES(quantidade)),
       preco = IF(deleted_at IS NULL, preco, VALUES(preco)),
+      data_atualizacao = IF(deleted_at IS NULL OR data_atualizacao IS NULL, data_atualizacao, NOW()),
       restored_at = IF(deleted_at IS NULL, restored_at, NOW()),
       deleted_at = NULL
   `;
@@ -306,6 +307,11 @@ const update = async (id, payload) => {
     return 0;
   }
 
+  // Quem edita o preço ou o stock confirma-os agora. Uma oferta sem
+  // data_atualizacao (nunca veio do scraping) continua a usar updated_at.
+  if (payload.preco !== undefined || payload.quantidade !== undefined) {
+    updates.push("data_atualizacao = IF(data_atualizacao IS NULL, NULL, NOW())");
+  }
   updates.push("updated_at = NOW()");
   params.push(id);
 
