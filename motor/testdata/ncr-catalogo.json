@@ -1,0 +1,107 @@
+[
+  {
+    "productId": "783",
+    "productName": "Toner W1500a Preto Lj M111/m141",
+    "brand": "HP",
+    "productReference": "W1500A",
+    "link": "https://www.ncrangola.com/toner-w1500a-preto-lj-m111m141/p",
+    "categories": [
+      "/Informática/Impressão/Toner/",
+      "/Informática/Impressão/",
+      "/Informática/"
+    ],
+    "Cor": [
+      "PRETO"
+    ],
+    "items": [
+      {
+        "images": [
+          {
+            "imageUrl": "https://ncrangola.vteximg.com.br/arquivos/ids/160074/W1500A.jpg?v=639210152338470000"
+          }
+        ],
+        "sellers": [
+          {
+            "sellerDefault": true,
+            "commertialOffer": {
+              "Price": 65903.0,
+              "ListPrice": 65903.0,
+              "AvailableQuantity": 100,
+              "IsAvailable": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "productId": "1208",
+    "productName": "Toner W1540A LJ MFP 2602 Preto (2.500PG)",
+    "brand": "HP",
+    "productReference": "W1540A",
+    "link": "https://www.ncrangola.com/toner-w1540a-lj-mfp-2602-preto-2-500pg/p",
+    "categories": [
+      "/Informática/Impressão/Toner/",
+      "/Informática/Impressão/",
+      "/Informática/"
+    ],
+    "Cor": [
+      "PRETO"
+    ],
+    "items": [
+      {
+        "images": [
+          {
+            "imageUrl": "https://ncrangola.vteximg.com.br/arquivos/ids/165334/W1540A.jpg?v=638756606957600000"
+          }
+        ],
+        "sellers": [
+          {
+            "sellerDefault": true,
+            "commertialOffer": {
+              "Price": 13990.0,
+              "ListPrice": 13990.0,
+              "AvailableQuantity": 99999,
+              "IsAvailable": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "productId": "196",
+    "productName": "Toner W2011A 659A MFP M856/M776 Ciano (13.000)",
+    "brand": "HP",
+    "productReference": "W2011A",
+    "link": "https://www.ncrangola.com/toner-w2011a-659a-mfp-m856-m776-ciano-13-000/p",
+    "categories": [
+      "/Informática/Impressão/Toner/",
+      "/Informática/Impressão/",
+      "/Informática/"
+    ],
+    "Cor": [
+      "CIANO"
+    ],
+    "items": [
+      {
+        "images": [
+          {
+            "imageUrl": "https://ncrangola.vteximg.com.br/arquivos/ids/164540/W2011A.jpg?v=638753888049300000"
+          }
+        ],
+        "sellers": [
+          {
+            "sellerDefault": true,
+            "commertialOffer": {
+              "Price": 586031.0,
+              "ListPrice": 586031.0,
+              "AvailableQuantity": 99999,
+              "IsAvailable": true
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

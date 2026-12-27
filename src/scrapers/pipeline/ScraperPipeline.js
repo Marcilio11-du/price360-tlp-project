@@ -5,7 +5,10 @@
  */
 
 const { getActiveScrapers, instantiateScraper } = require('../base/ScraperConfig');
+const { motorDaLoja, emSombra, temposDeEspera } = require('../base/MotorConfig');
 const DatabaseUpsert = require('./DatabaseUpsert');
+const ExecucaoScraping = require('./ExecucaoScraping');
+const ImportadorOfertas = require('./ImportadorOfertas');
 const logger = require('./Logger');
 const { LojaBloqueadaError } = require('../base/erros');
 
@@ -28,6 +31,7 @@ class ScraperPipeline {
     // Substituíveis nos testes
     this.obterLojas = options.obterLojas || getActiveScrapers;
     this.criarScraper = options.criarScraper || instantiateScraper;
+    this.temposMotorGo = options.temposMotorGo; // por defeito, os das variáveis de ambiente
   }
 
   /**
@@ -60,6 +64,12 @@ class ScraperPipeline {
       const activeScrapers = this.obterLojas();
       // Produtos podem ter sido criados, juntos ou apagados desde a última vez.
       DatabaseUpsert.clearCache();
+      // Recolhas do motor Go que ficaram por importar, ex.: a API reiniciou a meio.
+      try {
+        await ImportadorOfertas.importarPendentes();
+      } catch (error) {
+        logger.error('Falha ao importar recolhas anteriores do motor Go', { erro: error.message });
+      }
 
       if (activeScrapers.length === 0) {
         logger.warn('Nenhum scraper ativo disponível');
@@ -148,6 +158,9 @@ class ScraperPipeline {
    * @returns {Promise<object>} Resultado da execução
    */
   async executeSingleScraper(config, termosBusca) {
+    if (motorDaLoja(config.codigo) === 'go') return this.executarNoMotorGo(config);
+
+    const inicio = Date.now();
     const resultado = {
       success: false,
       estado: 'falhou',
@@ -234,9 +247,62 @@ class ScraperPipeline {
           config.codigo, new Set(finais.map((p) => p.url).filter(Boolean)),
         );
       }
+      if (emSombra(config.codigo)) {
+        await this.prepararComparacao(config.codigo, finais, {
+          estado: resultado.estado, completo: catalogoInteiro, duracaoMs: Date.now() - inicio, erro: resultado.error,
+        });
+      }
       return resultado;
     } catch (error) {
       return { ...resultado, success: false, estado: 'falhou', error: error.message };
+    }
+  }
+
+  /**
+   * Loja recolhida pelo motor Go: cria o pedido, espera pelo fim e importa o
+   * resultado. Nunca lança nem fica pendurada (ver ExecucaoScraping.esperar).
+   * @returns {Promise<object>} O mesmo formato de executeSingleScraper
+   */
+  async executarNoMotorGo(config) {
+    const resultado = {
+      success: false,
+      estado: 'falhou',
+      motor: 'go',
+      scraper: config.codigo,
+      produtosColetados: 0,
+      errosExtracao: 0,
+      termosFalhados: [],
+      upsertStats: semUpserts(),
+    };
+    try {
+      resultado.idExecucao = await ExecucaoScraping.pedir(config.codigo);
+      logger.info(`${config.nome}: recolha pedida ao motor Go`, { execucao: resultado.idExecucao });
+      const execucao = await ExecucaoScraping.esperar(resultado.idExecucao, this.temposMotorGo || temposDeEspera());
+      if (execucao.erro) resultado.error = execucao.erro;
+
+      const importacao = await ImportadorOfertas.importar(execucao.id);
+      if (!importacao.importada) throw new Error(`Recolha ${execucao.id} não importada: ${importacao.motivo}`);
+      const { produtosColetados, desaparecidas, upsertStats } = importacao;
+      Object.assign(resultado, { produtosColetados, upsertStats, estado: execucao.estado, success: execucao.estado === 'concluida' });
+      if (desaparecidas !== undefined) resultado.desaparecidas = desaparecidas;
+      return resultado;
+    } catch (error) {
+      return { ...resultado, success: false, estado: 'falhou', error: error.message };
+    }
+  }
+
+  /**
+   * Loja em sombra: guarda a recolha do Node e pede a mesma ao Go, para comparar.
+   * O pedido só é feito agora para a loja não receber pedidos dos dois motores
+   * ao mesmo tempo. Uma falha aqui não afecta a recolha já gravada.
+   */
+  async prepararComparacao(codigo, ofertas, execucao) {
+    try {
+      await ExecucaoScraping.registarNode(codigo, ofertas, execucao);
+      // Uma loja que nos recusou não leva mais pedidos.
+      if (execucao.estado !== 'bloqueada') await ExecucaoScraping.pedir(codigo, { sombra: true });
+    } catch (error) {
+      logger.warn(`${codigo}: não foi possível preparar a comparação de motores`, { erro: error.message });
     }
   }
 

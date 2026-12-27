@@ -14,6 +14,7 @@ O **Xé Preço** é uma plataforma desenvolvida para ajudar os consumidores em A
 - `src/routes`: definição dos endpoints da API
 - `src/config`: configuração da base de dados e schema
 - `src/scrapers`: integração com lojas reais e fallback local
+- `motor/`: motor de recolha em Go, opcional
 - `frontend/`: SPA (HTML, CSS e JavaScript do cliente)
 
 ## Pré-requisitos
@@ -66,6 +67,9 @@ O **Xé Preço** é uma plataforma desenvolvida para ajudar os consumidores em A
   ```
 - Para popular e reforçar o catálogo real da NCR no arranque, a aplicação tenta fazer bootstrap automático com dados reais se o catálogo estiver abaixo do limiar mínimo.
 - O projeto usa `price360_db` como nome da base por compatibilidade com o ambiente atual.
+
+## Motor de recolha em Go (opcional)
+Por defeito, a API recolhe os preços no próprio processo. A pasta `motor/` tem um motor em Go que faz a mesma recolha à parte e que se activa loja a loja, com `MOTOR_GO_LOJAS`. Como compilar, comparar os dois motores, trocar uma loja e voltar atrás: [motor/README.md](motor/README.md).
 
 ## Workflow de contribuição
 1. Crie uma branch de feature antes de alterar código.

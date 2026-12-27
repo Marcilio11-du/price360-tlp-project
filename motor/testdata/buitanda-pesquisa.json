@@ -1,0 +1,65 @@
+{
+  "statusCode": 200,
+  "message": "Success",
+  "data": {
+    "data": [
+      {
+        "id": "6d5e7cf8-fdbe-4718-884d-b7262da8b99d",
+        "name": "Cortina para Box de Banho Naonao em PEVA 180 x 180 cm com Ganchos – Verde Militar",
+        "slug": "cortina-para-box-de-banho-naonao-em-peva-180-x-180-cm-com-ganchos-verde-militar",
+        "mainImage": "https://buitanda-production.s3.eu-central-1.amazonaws.com/products/6d5e7cf8-fdbe-4718-884d-b7262da8b99d/1795189282520-668e982b-3cfc-4a16-a379-347676f9b1f8.jpg",
+        "brand": null,
+        "productCategories": [
+          {
+            "name": "Acessorios para WC"
+          }
+        ],
+        "ProductVariant": [
+          {
+            "SKU": "HL-A6032007/6",
+            "isDefault": true,
+            "quantity": 5,
+            "priceWithTaxWithDiscount": 2280,
+            "priceWithTaxWithoutDiscount": 3001.05,
+            "finalPrice": 2280
+          }
+        ]
+      },
+      {
+        "id": "10b87e95-a388-4297-9e96-abdcfa379f55",
+        "name": "Kit de Banho Relaxante para Spa com 6 Peças – Ref. HL-A3022017-1",
+        "slug": "kit-de-banho-relaxante-para-spa-com-6-pecas-ref-hl-a3022017-1",
+        "mainImage": "https://buitanda-production.s3.eu-central-1.amazonaws.com/products/10b87e95-a388-4297-9e96-abdcfa379f55/1793876872661-Cesto%20Spa%20Premium%20com%20Cuidados%20de%20Exfolia%C3%83%C2%A7%C3%83%C2%A3o.jpg",
+        "brand": null,
+        "productCategories": [
+          {
+            "name": "Higiene Pessoal"
+          },
+          {
+            "name": "Novidades"
+          }
+        ],
+        "ProductVariant": [
+          {
+            "SKU": "HL-A3022017-1",
+            "isDefault": true,
+            "quantity": 10,
+            "priceWithTaxWithDiscount": 6270,
+            "priceWithTaxWithoutDiscount": 8464.5,
+            "finalPrice": 6270
+          }
+        ]
+      }
+    ],
+    "meta": {
+      "total": 5962,
+      "offset": 0,
+      "limit": 40,
+      "sellerCount": 998,
+      "supplierCount": 4873,
+      "overseasCount": 91,
+      "minPrice": 615.6,
+      "maxPrice": 24453
+    }
+  }
+}

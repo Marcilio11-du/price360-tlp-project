@@ -11,6 +11,8 @@ const path    = require('path');
 const { isAdmin } = require('../middlewares/authenticate');
 const { getScheduler } = require('../scrapers/scheduler');
 const { SCRAPER_CONFIG } = require('../scrapers/base/ScraperConfig');
+const { motorDaLoja, emSombra } = require('../scrapers/base/MotorConfig');
+const ExecucaoScraping = require('../scrapers/pipeline/ExecucaoScraping');
 const reviewModel = require('../models/reviewModel');
 
 const LOGS_DIR = path.resolve(__dirname, '../../logs/scrapers');
@@ -30,10 +32,30 @@ router.get('/reviews', isAdmin, async (req, res) => {
 });
 
 /**
- * GET /admin/scraping/config
- * Lista os scrapers configurados (sem expor classes/funções internas).
+ * Motor de cada loja e última execução do motor Go. Uma falha na BD não pode
+ * esconder o resto do painel: nesse caso `ultimaExecucaoGo` vem a null.
  */
-router.get('/scraping/config', isAdmin, (req, res) => {
+const lerMotores = async () => {
+  let ultimas = new Map();
+  try {
+    ultimas = await ExecucaoScraping.ultimas();
+  } catch (error) {
+    console.error('Erro ao ler as execuções do motor Go:', error.message);
+  }
+  return (codigo) => ({
+    motor: motorDaLoja(codigo),
+    emSombra: emSombra(codigo),
+    ultimaExecucaoGo: ultimas.get(codigo) || null,
+  });
+};
+
+/**
+ * GET /admin/scraping/config
+ * Lista os scrapers configurados (sem expor classes/funções internas), com o
+ * motor que recolhe cada loja.
+ */
+router.get('/scraping/config', isAdmin, async (req, res) => {
+  const motorDe = await lerMotores();
   const scrapers = Object.values(SCRAPER_CONFIG || {}).map((s) => ({
     codigo: s.codigo,
     nome: s.nome,
@@ -42,6 +64,7 @@ router.get('/scraping/config', isAdmin, (req, res) => {
     prioridade: s.prioridade ?? null,
     intervaloExecucao: s.intervaloExecucao || null,
     horaExecucao: s.horaExecucao || null,
+    ...motorDe(s.codigo),
   }));
   return res.json({
     status: 'success',
@@ -75,14 +98,17 @@ router.post('/scraping/run', isAdmin, (req, res) => {
 
 /**
  * GET /admin/scraping/status
- * Estado actual do agendador e da última execução do pipeline.
+ * Estado actual do agendador e da última execução do pipeline. `motores` indica,
+ * por loja, o motor e a última execução do Go, mesmo com o pipeline a meio.
  */
-router.get('/scraping/status', isAdmin, (req, res) => {
+router.get('/scraping/status', isAdmin, async (req, res) => {
   const scheduler = getScheduler();
   if (!scheduler) {
     return res.status(503).json({ status: 'error', data: null, message: 'Scheduler não inicializado.' });
   }
-  return res.json({ status: 'success', data: scheduler.getStatus(), message: 'Estado do scraper obtido.' });
+  const motorDe = await lerMotores();
+  const motores = Object.fromEntries(Object.keys(SCRAPER_CONFIG).map((codigo) => [codigo, motorDe(codigo)]));
+  return res.json({ status: 'success', data: { ...scheduler.getStatus(), motores }, message: 'Estado do scraper obtido.' });
 });
 
 /**

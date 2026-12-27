@@ -116,6 +116,7 @@ const ensureUniqueConstraint = async (
  *   Utilizador → Lista_compras → Lista_compras_Produto
  *   Categoria → Produto → Produto_Loja, Lista_compras_Produto
  *   Loja → Produto_Loja, Telefone_Loja, Link_Loja
+ *   Execucao_Scraping → Oferta_Bruta
  */
 const schemaStatements = [
   `
@@ -343,6 +344,66 @@ const schemaStatements = [
         ON UPDATE CASCADE
         ON DELETE RESTRICT
     ) ENGINE=InnoDB
+  `,
+  // Contrato com o motor de recolha em Go (ver motor/README.md). O motor só
+  // escreve nestas duas tabelas; o resto da base de dados é do Node.
+  `
+    CREATE TABLE IF NOT EXISTS Execucao_Scraping (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      loja_codigo VARCHAR(50) NOT NULL,
+      motor ENUM('node', 'go') NOT NULL DEFAULT 'go',
+      -- 1 = recolha só para comparar motores; o importador nunca lhe toca
+      sombra TINYINT(1) NOT NULL DEFAULT 0,
+      estado ENUM('pendente', 'em_curso', 'concluida', 'falhou', 'bloqueada') NOT NULL DEFAULT 'pendente',
+      -- 1 = a loja foi percorrida por inteiro: o que não apareceu deixou de existir
+      catalogo_completo TINYINT(1) NOT NULL DEFAULT 0,
+      pedida_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      iniciada_em DATETIME NULL,
+      -- Sinal de vida do motor; parado há minutos significa execução abandonada
+      batimento_em DATETIME NULL,
+      terminada_em DATETIME NULL,
+      tentativas INT NOT NULL DEFAULT 0,
+      executor VARCHAR(100) NULL,
+      total_ofertas INT NOT NULL DEFAULT 0,
+      -- Motivo da falha ou, numa execução concluída, avisos (ex.: secções falhadas)
+      erro VARCHAR(1000) NULL,
+      importada_em DATETIME NULL,
+      -- A base de dados garante uma só execução em curso por loja
+      loja_em_curso VARCHAR(50) GENERATED ALWAYS AS (IF(estado = 'em_curso', loja_codigo, NULL)) STORED,
+      CONSTRAINT uq_execucao_loja_em_curso UNIQUE (loja_em_curso),
+      INDEX ix_execucao_estado (motor, estado, id),
+      INDEX ix_execucao_loja (loja_codigo, motor, id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `,
+  `
+    CREATE TABLE IF NOT EXISTS Oferta_Bruta (
+      id BIGINT AUTO_INCREMENT PRIMARY KEY,
+      id_execucao INT NOT NULL,
+      loja_codigo VARCHAR(50) NOT NULL,
+      -- SKU ou ID na loja; distingue maiúsculas
+      id_externo VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+      nome VARCHAR(500) NOT NULL,
+      marca VARCHAR(255) NULL,
+      referencia VARCHAR(255) NULL,
+      cor VARCHAR(120) NULL,
+      categoria_origem VARCHAR(1000) NULL,
+      -- NULL quando a loja não mostra o preço
+      preco DECIMAL(12,2) NULL,
+      moeda CHAR(3) NOT NULL DEFAULT 'AOA',
+      em_stock TINYINT(1) NOT NULL,
+      -- NULL quando a loja só diz se há ou não
+      quantidade INT NULL,
+      url VARCHAR(1000) NULL,
+      imagem VARCHAR(1000) NULL,
+      origem VARCHAR(50) NULL,
+      recolhida_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      processada_em DATETIME NULL,
+      -- Preenchido pelo importador quando a oferta não é aproveitável
+      motivo_rejeicao VARCHAR(255) NULL,
+      CONSTRAINT uq_oferta_execucao_externo UNIQUE (id_execucao, id_externo),
+      CONSTRAINT fk_ofertabruta_execucao FOREIGN KEY (id_execucao)
+        REFERENCES Execucao_Scraping(id) ON UPDATE CASCADE ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `,
 ];
 

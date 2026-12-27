@@ -6,3 +6,6 @@ frontend/assets/avatars/
 .claude/
 .codex/
 .impeccable/
+
+# Binário do motor de recolha em Go
+/motor/motor
