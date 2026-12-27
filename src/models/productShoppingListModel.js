@@ -21,6 +21,7 @@ const baseSelectColumns = `
   lcp.id,
   lcp.id_lista,
   lc.nome AS lista_nome,
+  lc.id_cliente,
   lcp.id_produto,
   p.nome AS produto_nome,
   lcp.created_at,
@@ -147,9 +148,10 @@ const findByShoppingListId = async (listId) => {
 /**
  * Devolve todas as listas de compras ativas que contêm um produto específico.
  * @param {number} productId - ID do produto.
+ * @param {number|null} [ownerId] - Se indicado, só devolve as listas deste utilizador.
  * @returns {Promise<Array>} Listas de compras que contêm o produto.
  */
-const findByProductId = async (productId) => {
+const findByProductId = async (productId, ownerId = null) => {
   const sql = `
     SELECT ${baseSelectColumns}
     FROM ${TABLE} lcp
@@ -157,10 +159,14 @@ const findByProductId = async (productId) => {
     INNER JOIN ${PRODUCT_TABLE} p ON p.id = lcp.id_produto
     WHERE lcp.id_produto = ?
       AND lcp.deleted_at IS NULL
+      ${ownerId ? "AND lc.id_cliente = ?" : ""}
     ORDER BY lcp.id DESC
   `;
 
-  const [rows] = await db.execute(sql, [productId]);
+  const [rows] = await db.execute(
+    sql,
+    ownerId ? [productId, ownerId] : [productId],
+  );
   return rows;
 };
 

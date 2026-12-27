@@ -7,9 +7,28 @@
 
 const bcrypt = require("bcryptjs");
 const userModel = require("../models/userModel");
+const {
+  createVerificationToken,
+  buildVerificationExpiry,
+  sendVerificationEmail,
+} = require("./authController");
 
 /** Número de rondas de salt para o bcrypt; configurável via variável de ambiente. */
 const SALT_ROUNDS = Number(process.env.BCRYPT_SALT_ROUNDS || 10);
+
+/** Campos que um utilizador comum pode alterar na própria conta. */
+const SELF_EDITABLE_FIELDS = [
+  "p_nome",
+  "u_nome",
+  "rua",
+  "municipio",
+  "municipio_preferencial",
+  "email",
+  "data_nascimento",
+  "palavra_passe",
+  "genero",
+  "avatar_path",
+];
 
 // --- Utilitários internos ---
 
@@ -85,7 +104,7 @@ const getUsers = async (_req, res) => {
     return sendSuccess(
       res,
       200,
-      users,
+      users.map(userModel.toPublicUser),
       "Utilizadores ativos listados com sucesso.",
     );
   } catch (error) {
@@ -109,7 +128,7 @@ const getAllUsers = async (_req, res) => {
     return sendSuccess(
       res,
       200,
-      users,
+      users.map(userModel.toPublicUser),
       "Todos os utilizadores listados com sucesso.",
     );
   } catch (error) {
@@ -136,7 +155,7 @@ const getDeletedUsers = async (_req, res) => {
     return sendSuccess(
       res,
       200,
-      users,
+      users.map(userModel.toPublicUser),
       "Utilizadores removidos listados com sucesso.",
     );
   } catch (error) {
@@ -166,7 +185,7 @@ const getUserById = async (req, res) => {
       return sendError(res, 404, "Utilizador nao encontrado.");
     }
 
-    return sendSuccess(res, 200, user, "Utilizador encontrado com sucesso.");
+    return sendSuccess(res, 200, userModel.toPublicUser(user), "Utilizador encontrado com sucesso.");
   } catch (error) {
     console.error("Erro ao obter utilizador por id:", error);
     return sendError(res, 500, "Falha interna ao obter utilizador.");
@@ -208,7 +227,7 @@ const createUser = async (req, res) => {
     });
 
     const createdUser = await userModel.getUserByIdIncludingDeleted(userId);
-    return sendSuccess(res, 201, createdUser, "Utilizador criado com sucesso.");
+    return sendSuccess(res, 201, userModel.toPublicUser(createdUser), "Utilizador criado com sucesso.");
   } catch (error) {
     console.error("Erro ao criar utilizador:", error);
     return sendError(res, 500, "Falha interna ao criar utilizador.");
@@ -220,7 +239,12 @@ const createUser = async (req, res) => {
  * Se a palavra-passe for enviada, é novamente convertida em hash antes de persistir.
  * A unicidade do email é verificada excluindo o próprio utilizador da pesquisa.
  *
- * @route  PATCH /users/:id
+ * Um utilizador comum só altera os campos de `SELF_EDITABLE_FIELDS`, e ninguém
+ * altera o próprio `role`. Se mudar de email, a conta volta a "não verificada"
+ * e o link de confirmação segue para o endereço novo; se o email não puder ser
+ * enviado, nada é alterado (caso contrário a conta ficaria bloqueada).
+ *
+ * @route  PUT /users/:id
  * @param  {import('express').Request}  req - `req.params.id` + body validado por `validateUpdateUser`.
  * @param  {import('express').Response} res
  * @returns {Promise<void>}
@@ -230,10 +254,33 @@ const updateUser = async (req, res) => {
     const userId = Number(req.params.id);
     const payload = { ...req.body };
     // actorId header ignored because audit user-id columns were removed
+    const isAdminUser = req.user.role === "admin";
+
+    if (!isAdminUser) {
+      const forbidden = Object.keys(payload).filter(
+        (field) => !SELF_EDITABLE_FIELDS.includes(field),
+      );
+      if (forbidden.length > 0) {
+        return sendError(
+          res,
+          403,
+          "Não tens permissão para alterar estes campos.",
+          forbidden,
+        );
+      }
+    }
 
     const existingUser = await userModel.getUserById(userId);
     if (!existingUser) {
       return sendError(res, 404, "Utilizador nao encontrado.");
+    }
+
+    if (
+      userId === Number(req.user.id) &&
+      payload.role !== undefined &&
+      payload.role !== existingUser.role
+    ) {
+      return sendError(res, 403, "Não podes alterar o teu próprio role.");
     }
 
     if (payload.email) {
@@ -259,6 +306,31 @@ const updateUser = async (req, res) => {
 
     // nothing to add here; timestamps are handled by DB
 
+    const emailChanged =
+      payload.email !== undefined &&
+      payload.email !== String(existingUser.email).toLowerCase();
+
+    if (!isAdminUser && emailChanged) {
+      const token = createVerificationToken();
+      const emailResult = await sendVerificationEmail(
+        { ...existingUser, ...payload },
+        token,
+      );
+      if (!emailResult.sent) {
+        return sendError(
+          res,
+          503,
+          "Não foi possível enviar a confirmação para o novo email. O perfil não foi alterado.",
+        );
+      }
+      Object.assign(payload, {
+        email_verificado: 0,
+        email_verificacao_token: token,
+        email_verificado_em: null,
+        email_verificacao_expira_em: buildVerificationExpiry(),
+      });
+    }
+
     const affectedRows = await userModel.updateUser(userId, payload);
     if (affectedRows === 0) {
       return sendError(
@@ -272,8 +344,10 @@ const updateUser = async (req, res) => {
     return sendSuccess(
       res,
       200,
-      updatedUser,
-      "Utilizador atualizado com sucesso.",
+      userModel.toPublicUser(updatedUser),
+      !isAdminUser && emailChanged
+        ? "Perfil guardado. Confirma o novo email através do link que te enviámos."
+        : "Utilizador atualizado com sucesso.",
     );
   } catch (error) {
     console.error("Erro ao atualizar utilizador:", error);
@@ -303,7 +377,7 @@ const deleteUser = async (req, res) => {
     return sendSuccess(
       res,
       200,
-      deletedUser,
+      userModel.toPublicUser(deletedUser),
       "Utilizador removido com sucesso (soft delete).",
     );
   } catch (error) {
@@ -338,7 +412,7 @@ const restoreUser = async (req, res) => {
     return sendSuccess(
       res,
       200,
-      restoredUser,
+      userModel.toPublicUser(restoredUser),
       "Utilizador restaurado com sucesso.",
     );
   } catch (error) {
@@ -370,7 +444,7 @@ const hardDeleteUser = async (req, res) => {
     return sendSuccess(
       res,
       200,
-      existingUser,
+      userModel.toPublicUser(existingUser),
       "Utilizador removido permanentemente com sucesso.",
     );
   } catch (error) {

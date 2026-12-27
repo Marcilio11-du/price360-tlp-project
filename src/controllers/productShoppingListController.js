@@ -222,6 +222,7 @@ const getProductShoppingListsByList = async (req, res) => {
 /**
  * @route GET /api/v1/product-shopping-lists/product/:productId
  * @description Lista todas as listas de compras ativas que contêm um produto específico.
+ * Um utilizador comum só vê as suas próprias listas.
  * Devolve 404 se o produto não existir (independentemente do seu estado).
  */
 const getProductShoppingListsByProduct = async (req, res) => {
@@ -236,7 +237,10 @@ const getProductShoppingListsByProduct = async (req, res) => {
       return sendError(res, 404, "Produto nao encontrado.");
     }
 
-    const rows = await productShoppingListModel.findByProductId(productId);
+    const rows = await productShoppingListModel.findByProductId(
+      productId,
+      req.user.role === "admin" ? null : req.user.id,
+    );
     return sendSuccess(
       res,
       200,

@@ -75,7 +75,6 @@ const getOptimizedList = async (req, res) => {
   try {
     const list = await shoppingListModel.getShoppingListById(Number(req.params.id));
     if (!list) return sendError(res, 404, "Lista de compras nao encontrada.");
-    if (Number(req.user.id) !== Number(list.id_cliente)) return sendError(res, 403, "Não tem permissão para ver esta lista.");
     return sendSuccess(res, 200, await shoppingListOptimizerModel.optimize(list.id), "Lista otimizada com sucesso.");
   } catch (error) { console.error("Erro ao otimizar lista:", error); return sendError(res, 500, "Falha interna ao otimizar lista."); }
 };
@@ -203,6 +202,7 @@ const getShoppingListsByClient = async (req, res) => {
 
 /**
  * Cria uma nova lista de compras.
+ * O `id_cliente` tem de ser o do utilizador autenticado.
  * Verifica que o cliente indicado em `id_cliente` existe e está activo
  * antes de persistir o registo, garantindo integridade referencial.
  *
@@ -214,6 +214,10 @@ const getShoppingListsByClient = async (req, res) => {
 const createShoppingList = async (req, res) => {
   try {
     const payload = req.body;
+
+    if (payload.id_cliente !== Number(req.user.id)) {
+      return sendError(res, 403, "Só podes criar listas para a tua conta.");
+    }
 
     const client = await userModel.getUserById(payload.id_cliente);
     if (!client) {
@@ -246,7 +250,7 @@ const createShoppingList = async (req, res) => {
 
 /**
  * Actualiza uma lista de compras activa.
- * Se `id_cliente` for alterado, verifica se o novo cliente existe e está activo.
+ * O dono da lista (`id_cliente`) não pode ser alterado.
  *
  * @route  PATCH /shopping-lists/:id
  * @param  {import('express').Request}  req
@@ -263,15 +267,12 @@ const updateShoppingList = async (req, res) => {
       return sendError(res, 404, "Lista de compras nao encontrada.");
     }
 
-    if (payload.id_cliente !== undefined) {
-      const client = await userModel.getUserById(payload.id_cliente);
-      if (!client) {
-        return sendError(
-          res,
-          404,
-          "Cliente informado nao existe ou esta inativo.",
-        );
-      }
+    // Uma lista não muda de dono: aceita o campo só se vier igual ao actual
+    if (
+      payload.id_cliente !== undefined &&
+      payload.id_cliente !== Number(existing.id_cliente)
+    ) {
+      return sendError(res, 403, "Não é possível mudar o dono da lista.");
     }
 
     const affectedRows = await shoppingListModel.updateShoppingList(

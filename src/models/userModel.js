@@ -37,6 +37,19 @@ const baseSelectColumns = `
   restored_at
 `;
 
+/**
+ * Remove do registo os campos que nunca devem sair na API
+ * (hash da palavra-passe e token de verificação).
+ *
+ * @param {Object|null} user - Registo devolvido por este modelo.
+ * @returns {Object|null} Cópia sem os campos sensíveis.
+ */
+const toPublicUser = (user) => {
+  if (!user) return null;
+  const { palavra_passe, email_verificacao_token, ...publicUser } = user;
+  return publicUser;
+};
+
 // --- Leitura ---
 
 /**
@@ -381,6 +394,7 @@ const updateUserAvatar = async (id, avatarPath) => {
 };
 
 module.exports = {
+  toPublicUser,
   getAllUsers,
   getAllActiveUsers,
   getAllDeletedUsers,

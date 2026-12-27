@@ -1,18 +1,27 @@
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 
 // Lê o segredo e o tempo de expiração das variáveis de ambiente.
 // JWT_SECRET é obrigatório em produção; JWT_EXPIRES_IN usa '24h' por omissão.
-const FALLBACK_SECRET = 'dev_secret_change_in_production';
+// O valor de exemplo é público (está no repositório), por isso não conta como segredo.
+const EXAMPLE_SECRET = 'troque_este_valor_por_um_seguro';
 
-const JWT_SECRET = process.env.JWT_SECRET || FALLBACK_SECRET;
-const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '24h';
+const hasSecret = Boolean(process.env.JWT_SECRET);
+const isSafeSecret = hasSecret && process.env.JWT_SECRET !== EXAMPLE_SECRET;
 
-if (!process.env.JWT_SECRET) {
+if (!isSafeSecret) {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Define um JWT_SECRET próprio nas variáveis de ambiente antes de arrancar em produção.');
+  }
   console.warn(
-    '[AVISO DE SEGURANCA] JWT_SECRET nao definido nas variaveis de ambiente. ' +
-    'A usar segredo de fallback — NUNCA utilize isto em producao!'
+    hasSecret
+      ? '[AVISO DE SEGURANCA] JWT_SECRET tem o valor de exemplo, que é público. Troca-o no .env.'
+      : '[AVISO DE SEGURANCA] JWT_SECRET não definido: a usar um segredo aleatório. As sessões perdem-se ao reiniciar.'
   );
 }
+
+const JWT_SECRET = process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex');
+const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '24h';
 
 /**
  * Gera um token JWT assinado com o payload fornecido.

@@ -68,4 +68,23 @@ const isAdmin = [
   (req, res, next) => authorize('admin')(req, res, next),
 ];
 
-module.exports = { authenticate, authorize, isAdmin };
+/**
+ * Só deixa passar o próprio utilizador indicado no parâmetro de rota, ou um admin.
+ * Deve ser utilizado APÓS o middleware `authenticate`.
+ *
+ * @param {string} param - Nome do parâmetro de rota com o ID do utilizador.
+ * @returns {import('express').RequestHandler}
+ */
+const selfOrAdmin = (param) => (req, res, next) => {
+  const isSelf = Number(req.user.id) === Number(req.params[param]);
+  if (!isSelf && req.user.role !== 'admin') {
+    return res.status(403).json({
+      status: 'error',
+      data: null,
+      message: 'Acesso proibido. Permissoes insuficientes.'
+    });
+  }
+  return next();
+};
+
+module.exports = { authenticate, authorize, isAdmin, selfOrAdmin };

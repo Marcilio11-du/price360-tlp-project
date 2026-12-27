@@ -394,7 +394,7 @@ export default class AdminDashboardPage {
     main.querySelectorAll('[data-action="restore-loja"]').forEach(btn => {
       btn.addEventListener('click', async () => {
         try {
-          await api.put(`/stores/${btn.dataset.id}/restore`, {});
+          await api.patch(`/stores/${btn.dataset.id}/restore`);
           toast.success('Loja restaurada.');
           await this.renderLojas(main);
         } catch (err) { toast.error(err.message || 'Erro ao restaurar.'); }
@@ -1002,7 +1002,7 @@ export default class AdminDashboardPage {
       main.querySelectorAll('[data-action="restore"]').forEach(btn => {
         btn.addEventListener('click', async () => {
           try {
-            await api.put(`${endpoint}/${btn.dataset.id}/restore`, {});
+            await api.patch(`${endpoint}/${btn.dataset.id}/restore`);
             toast.success('Registo restaurado.');
             await this.renderGenericTable(main, { title, endpoint, fields, headers, editableFields, editHeaders });
           } catch (err) { toast.error(err.message || 'Erro ao restaurar.'); }

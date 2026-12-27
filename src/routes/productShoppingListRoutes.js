@@ -9,6 +9,12 @@
 
 const express = require("express");
 const productShoppingListController = require("../controllers/productShoppingListController");
+const { authenticate, isAdmin } = require("../middlewares/authenticate");
+const {
+  requireListOwnerByListId,
+  requireItemOwner,
+  requireBodyListOwner,
+} = require("../middlewares/authorizeShoppingList");
 const {
   validateProductShoppingListIdParam,
   validateListIdParam,
@@ -19,15 +25,20 @@ const {
 
 const router = express.Router();
 
-router.get("/", productShoppingListController.getProductShoppingLists);
-router.get("/all", productShoppingListController.getAllProductShoppingLists);
+// Todas as rotas exigem sessão; os itens só são acessíveis ao dono da lista (ou a um admin).
+router.use(authenticate);
+
+router.get("/", isAdmin, productShoppingListController.getProductShoppingLists);
+router.get("/all", isAdmin, productShoppingListController.getAllProductShoppingLists);
 router.get(
   "/deleted",
+  isAdmin,
   productShoppingListController.getDeletedProductShoppingLists,
 );
 router.get(
   "/list/:listId",
   validateListIdParam,
+  requireListOwnerByListId,
   productShoppingListController.getProductShoppingListsByList,
 );
 router.get(
@@ -38,32 +49,39 @@ router.get(
 router.get(
   "/:id",
   validateProductShoppingListIdParam,
+  requireItemOwner,
   productShoppingListController.getProductShoppingListById,
 );
 router.post(
   "/",
   validateCreateProductShoppingList,
+  requireBodyListOwner,
   productShoppingListController.createProductShoppingList,
 );
 router.put(
   "/:id",
   validateProductShoppingListIdParam,
+  requireItemOwner,
   validateUpdateProductShoppingList,
+  requireBodyListOwner,
   productShoppingListController.updateProductShoppingList,
 );
 router.delete(
   "/:id",
   validateProductShoppingListIdParam,
+  requireItemOwner,
   productShoppingListController.softDeleteProductShoppingList,
 );
 router.patch(
   "/:id/restore",
   validateProductShoppingListIdParam,
+  requireItemOwner,
   productShoppingListController.restoreProductShoppingList,
 );
 router.delete(
   "/:id/hard",
   validateProductShoppingListIdParam,
+  requireItemOwner,
   productShoppingListController.hardDeleteProductShoppingList,
 );
 

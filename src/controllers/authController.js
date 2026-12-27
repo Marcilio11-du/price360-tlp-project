@@ -253,4 +253,12 @@ const resendVerification = async (req, res) => {
   }
 };
 
-module.exports = { login, register, verifyEmail, resendVerification };
+module.exports = {
+  login,
+  register,
+  verifyEmail,
+  resendVerification,
+  createVerificationToken,
+  buildVerificationExpiry,
+  sendVerificationEmail,
+};
